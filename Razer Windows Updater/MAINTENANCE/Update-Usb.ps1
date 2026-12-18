@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([ValidateSet('Menu','Check','Refresh','Verify','Demo','Preflight')][string]$Mode = 'Menu')
+param([ValidateSet('Menu','Check','Refresh','Verify','Demo','Daily')][string]$Mode = 'Menu')
 
 $ErrorActionPreference = 'Stop'
 $script:PackageRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'POST_UPDATES'
@@ -8,6 +8,7 @@ $script:DailyFile = Join-Path $PSScriptRoot 'LastCheck.json'
 $script:MaintenanceLog = $null
 . "$PSScriptRoot\..\POST_UPDATES\Progress.ps1"
 . "$PSScriptRoot\..\POST_UPDATES\Inventory.ps1"
+. "$PSScriptRoot\..\POST_UPDATES\Platform.ps1"
 . "$PSScriptRoot\Catalog.ps1"
 . "$PSScriptRoot\Transfer.ps1"
 . "$PSScriptRoot\Store.ps1"
@@ -74,6 +75,10 @@ function Test-ActivePackages {
         Write-KitField 'Checking' "$name   /   $($Current.$name.KB)"
         $null = Test-PackageSet $script:PackageRoot $name $Current
     }
+    foreach ($name in 'Enablement','Stack') {
+        Write-KitField 'Checking' "$name   /   $((Get-PlatformPackage $name).KB)"
+        $null = Test-PlatformFile $name $script:PackageRoot
+    }
     Write-UpdateLog 'All active files passed SHA-256 verification.'
     Write-KitHint 'All update files passed verification. Nothing installed.'
 }
@@ -98,32 +103,67 @@ function Invoke-KitRefresh {
     Write-KitHint 'Refresh complete. New packages verified and old files retired.'
 }
 
-function Invoke-BeforeSetup {
+function Read-RefreshChoice {
+    param([int]$Seconds=12)
+    # No unattended write to the kit. A key press is enough here. The
+    # ordinary installation and restart questions always require Enter.
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return $false }
+    Write-Host "  Refresh this USB first? [y/N]   Skips in $Seconds seconds." -ForegroundColor Yellow
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+            if ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true)
+                if ($key.Key -eq 'Y') { return $true }
+                if ($key.Key -in 'N','Enter','Escape') { return $false }
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    } catch { return $false }
+    return $false
+}
+
+function Invoke-DailyCheck {
     param($Current)
-    $report = Get-ReleaseReport $Current $script:DailyFile -Quick
-    if (!$report.Changes.Count) {
-        Write-KitField 'USB updates' 'Current at the last check   /   within 24 hours' Green
+    if (!(Test-UpdateNetwork)) {
+        $saved = Read-RecentCheck $script:DailyFile $Current
+        if ($saved.Changes.Count) {
+            $kbs = @($saved.Changes | ForEach-Object KB) -join ', '
+            Write-KitField 'NEW earlier today' "$kbs   /   refresh when connected" Yellow
+        } else { Write-KitField 'USB updates' 'Offline. Keeping the existing USB set.' }
+        Write-UpdateLog 'No network adapter is online. Daily check deferred.'
         return
     }
-    Write-KitRule
-    Show-ReleaseReport $Current $report
-    Write-KitRule
-    Write-KitChoice '1' 'Continue to Setup' 'Use the current USB files'
-    Write-KitChoice '2' 'Refresh USB first' 'Download Windows and .NET fixes'
-    Write-KitChoice '3' 'View details' 'Show update numbers'
-    do {
-        $choice = Read-Host '  Choose 1-3 or press Enter to continue to Setup'
-        if ($choice -eq '3') { Show-ReleaseDetails $Current $report }
-    } while ($choice -eq '3')
-    # The daily record is only for display. Requery the Catalog before any
-    # write so edited or stale cached URLs can never supply a download.
-    if ($choice -eq '2') { Invoke-KitRefresh }
+    $report = Get-ReleaseReport $Current $script:DailyFile -Quick
+    if (!$report.Changes.Count) {
+        Write-KitField 'USB updates' 'No newer packages at today''s check' Green
+        return
+    }
+    foreach ($change in $report.Changes) {
+        Write-KitField 'NEW on Microsoft' "$($change.KB)   /   $($change.Kind)   /   $($change.Date)" Yellow
+    }
+    if ($report.Prompted) {
+        Write-KitHint 'Refresh later with UPDATE_USB.cmd. Continuing with the saved files.'
+        return
+    }
+    $size = ($report.Changes | Measure-Object SizeBytes -Sum).Sum
+    Write-KitField 'Extra download' ('Up to {0:N0} MiB. This can take considerably longer.' -f ($size/1MB)) Yellow
+    Write-Host '  Y refreshes the shared USB for this and later laptops. N keeps the current files.'
+    $report.Prompted = $true
+    Save-ReleaseReport $script:DailyFile $report
+    if (Read-RefreshChoice) {
+        # Never treat a disk cache as trusted download instructions.
+        Invoke-KitRefresh
+    } else {
+        Write-UpdateLog 'Refresh skipped. Continue with active files.'
+        Write-KitHint 'Using the current files. To refresh later run UPDATE_USB.cmd.'
+    }
 }
 
 function Invoke-Maintenance {
     $current = Get-KitInventory $script:PackageRoot
     Write-UpdateLog "Active Windows $($current.Cumulative.KB) / .NET $($current.DotNet.KB)"
-    if ($Mode -eq 'Preflight') { Invoke-BeforeSetup $current; return }
+    if ($Mode -eq 'Daily') { Invoke-DailyCheck $current; return }
     Show-KitHeader 'USB MAINTENANCE' 'PACKAGE CENTER'
     if ($Mode -eq 'Demo') {
         Write-KitHint 'Preview only. Simulated dates and download size.'
@@ -174,7 +214,7 @@ $owned = $false
 $rc = 0
 try {
     if ($Mode -ne 'Demo') {
-        # Stage 1 runs this synchronously on the same thread and can re-enter
+        # Recommended updates run this on the same thread and can re-enter
         # its own mutex. Other setup, update and maintenance sessions stop.
         $lock = [Threading.Mutex]::new($false,'Global\RazerUsbWindowsUpgrade')
         try { $owned = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
@@ -186,8 +226,8 @@ try {
 } catch {
     $rc = 1
     Write-UpdateLog "STOP   $($_.Exception.Message)   $($_.ScriptStackTrace)"
-    if ($Mode -eq 'Preflight') {
-        Write-KitField 'USB updates' 'Check or refresh incomplete. Setup is still available.' Yellow
+    if ($Mode -eq 'Daily') {
+        Write-KitField 'USB updates' 'Check or refresh incomplete. Using available fixes.' Yellow
     } else {
         Write-Host "  STOP   $($_.Exception.Message)" -ForegroundColor Red
     }
@@ -196,4 +236,4 @@ try {
     if ($owned) { $lock.ReleaseMutex() }
     if ($lock) { $lock.Dispose() }
 }
-if ($Mode -ne 'Preflight') { exit $rc }
+if ($Mode -ne 'Daily') { exit $rc }

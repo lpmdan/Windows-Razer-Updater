@@ -6,11 +6,13 @@ if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "PS=
 set "ENGINE=%~dp0ENGINE\Razer-4StepWorkflow.ps1"
 set "RC=2"
 set "MODE="
+if /i "%~1"=="manual" set "MODE=-Manual"
+if /i "%~1"=="iso" set "MODE=-IsoOnly"
 if /i "%~1"=="status" set "MODE=-Status"
 if /i "%~1"=="demo" set "MODE=-Demo"
 for %%S in (1 2 3 4) do if /i "%~1"=="stage%%S" set "MODE=-Stage %%S"
 if not "%~1"=="" if not defined MODE (
-    echo Usage: RUN_WORKFLOW.cmd [status ^| demo ^| stage1 ^| stage2 ^| stage3 ^| stage4]
+    echo Usage: RUN_WORKFLOW.cmd [manual ^| iso ^| status ^| demo ^| stage1 ^| stage2 ^| stage3 ^| stage4]
     goto finish
 )
 if not exist "%PS%" (

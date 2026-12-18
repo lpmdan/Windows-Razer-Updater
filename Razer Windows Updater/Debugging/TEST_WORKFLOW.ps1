@@ -41,7 +41,14 @@ function Test-Fixture {
         Unit = Get-UnitKey $machine 'A'
         AdminSid = "$machine-500"
         Boot = [long]63900000000
-        Build = 'Unrelated dev build. Same throughout.'
+        Build = 'Dev 22000.1 before Setup'
+        BuildNumber = 22000
+        Architecture = 'AMD64'
+        Release = '21H2'
+        InstallType = 'Client'
+        Edition = 'Core'
+        Revision = 1
+        Hold = ''
         TokenSid = 'S-1-5-18'
         TempSid = $old
         DesktopSid = ''
@@ -77,6 +84,14 @@ function Test-Fixture {
         return $ctx
     }
     function Get-BusyTools { $lab.Busy }
+    function Test-UpdateBusy { [bool]$lab.Busy }
+    function Test-RestartNeeded { [bool]$lab.Pending }
+    function Test-ProfileRegistration { [bool]$lab.Registered }
+    function Test-ProfileHive { [bool]$lab.Hive }
+    function Request-BenchResume { param($Context,$State,$Stamp) $lab.Task = $State.Phase; $lab.Stamp = $Stamp }
+    function Clear-BenchResume { $lab.Task = '' }
+    function Install-CachedPackage { throw 'Unexpected servicing attempt' }
+    function Offer-PostUpdates { $lab.Offered = $true }
     function Read-Host {
         param($Prompt)
         if ($Prompt -like '*final Windows welcome*') {
@@ -171,8 +186,8 @@ function Test-Fixture {
     $fakeCheck = "$Folder\MAINTENANCE\Update-Usb.ps1"
     [IO.File]::WriteAllText($fakeCheck,'param($Mode) $lab.CheckMode=$Mode; throw "Mock network unavailable"')
     Invoke-Checkpoint $ctx $s
-    Check ($lab.CheckMode -eq 'Preflight' -and !$lab.Actions.Count -and !(Test-Path -LiteralPath $script:StatePath)) 'A broken optional checker cannot start Setup or suppress cancellation'
-    $lab.Answer = 'start'
+    Check (!$lab.CheckMode -and !$lab.Actions.Count -and !(Test-Path -LiteralPath $script:StatePath)) 'Setup does not wait on the daily post-update check'
+    $lab.Answer = 'y'
     [IO.File]::WriteAllText("$Folder\DVD\setup.exe",'mock only')
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'Missing sources'
     Check (!$lab.Mounted -and $lab.Ejects -eq 1) 'A broken ISO is unmounted'
@@ -191,17 +206,21 @@ function Test-Fixture {
     Expect-Stop { Invoke-Checkpoint $ctx $s } '0xC1900204.*migration'
     $s = Read-Checkpoint $ctx
     Check ($s.Phase -eq 'SetupFailed' -and $lab.Actions -notcontains 'restart') 'Setup rejection cannot advance or reboot'
+    Check (!$lab.Task) 'Failed Setup clears the temporary desktop reminder'
     Check ($lab.Actions.Count -eq 1) 'Y passes both missing OOBE checks and starts Setup once'
     [IO.File]::Delete($fakeCheck)
-    Expect-Stop { Invoke-Checkpoint $ctx $s } 'OOBE screen'
+    $lab.Answer = 'n'
+    Invoke-Checkpoint $ctx $s
+    Check ($lab.Actions.Count -eq 1) 'Declined Setup retry stays stopped with manual OOBE'
     Expect-Stop { Confirm-Screen $ctx ([pscustomobject]@{Phase='Ready'}) -AllowMissingOobe } 'checkpoint appeared'
     $ctx.Oobe = $true
     $ctx.DesktopSid = ''
-    $lab.Answer = 'start'
+    $lab.Answer = 'y'
     Check ($lab.Mounted -and $lab.Ejects -eq 1) 'A pre-mounted DVD is left alone'
     $lab.SetupExit = 0
     Invoke-Checkpoint $ctx $s
     Check ((Read-Checkpoint $ctx).Phase -eq 'Desktop' -and $lab.Actions[-1] -eq 'restart') 'Normal zero exit also hands off to the next boot'
+    Check ($lab.Task -eq 'Desktop' -and $lab.Stamp -and $lab.Stamp -eq (Get-FileHash -LiteralPath $script:StatePath).Hash) 'The projected Desktop hash matches the actual successful checkpoint'
     Save-Checkpoint $s 'SetupRunning' $ctx
     Expect-Stop { Invoke-Checkpoint $ctx (Read-Checkpoint $ctx) } 'interrupted'
     Save-Checkpoint $s 'SetupFailed' $ctx
@@ -219,27 +238,48 @@ function Test-Fixture {
     $ctx.DesktopSid = $old
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'rollback'
     $ctx.OldWindows = $true
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'did not reach build'
+    $ctx.BuildNumber = 26300
+    $ctx.Release = 'Dev'
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'did not reach build'
+    $ctx.Release = '26H2'
+    $ctx.Revision = 9457
+    $ctx.TokenSid = $old
     $lab.Answer = 'no'
     Invoke-Checkpoint $ctx $s
     Check ((Read-Checkpoint $ctx).Phase -eq 'Desktop') 'Cancelled Audit request does not advance'
-    $lab.Answer = 'audit'
+    $lab.Pending = $true
+    $before = $lab.Actions.Count
+    Invoke-Checkpoint $ctx $s
+    Check ($lab.Actions.Count -eq $before -and !(Read-Checkpoint $ctx).DesktopRestart) 'Declining pending desktop work preserves the step'
+    $lab.Answer = 'y'
+    Invoke-Checkpoint $ctx $s
+    $s = Read-Checkpoint $ctx
+    Check ($s.DesktopRestart -and $s.Phase -eq 'Desktop' -and !$s.OldSid -and !$s.Removed -and
+        $lab.Actions.Count -eq $before+1 -and $lab.Actions[-1] -eq 'restart' -and $lab.Task -eq 'Desktop') 'One desktop restart can clear pending CBS work without resealing'
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'previous boot'
+    $ctx.Boot += 200
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'pending restart after the desktop retry'
+    $lab.Pending = $false
     $lab.SysprepExit = 7
     $saved = [IO.File]::ReadAllText($script:StatePath)
     Expect-Stop { Invoke-Checkpoint $ctx $s } '0x00000007'
+    Check (!$lab.Task) 'Failed reseal cancels the Audit reminder'
     Expect-Stop { Invoke-Checkpoint $ctx (Read-Checkpoint $ctx) } 'Sysprep failed'
     [IO.File]::WriteAllText($script:StatePath,$saved)
     $lab.SysprepExit = 0
     Invoke-Checkpoint $ctx (Read-Checkpoint $ctx)
     $s = Read-Checkpoint $ctx
+    Check (!$s.DesktopRestart) 'Desktop restart marker is retired on the next phase'
     Check ($s.Phase -eq 'Audit' -and $s.OldSid -eq $old -and $lab.Actions[-1] -eq '/audit /quiet /reboot') 'Captures the interactive account without needing the ISO'
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'previous boot'
     $ctx.Boot += 200
-    $lab.Answer = 'delete'
+    $lab.Answer = 'y'
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'built-in Administrator'
     $ctx.Audit = $true
     $ctx.DesktopSid = $ctx.AdminSid
     $lab.Busy = @('sysprep')
-    Expect-Stop { Invoke-Checkpoint $ctx $s } 'idle welcome dialog'
+    Expect-Stop { Wait-AuditDialog $ctx $s 0 } 'idle welcome dialog'
     $lab.Busy = @()
     $ctx.TempSid = $new
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'different SID'
@@ -249,6 +289,8 @@ function Test-Fixture {
     $lab.SwitchUser = $false
     $ctx.TokenSid = $old
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'active user'
+    $ctx.TokenSid = "$machine-1012"
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'built-in Administrator on this Audit desktop'
     $ctx.TokenSid = $ctx.AdminSid
     $lab.Profile.Loaded = $true
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'loaded or protected'
@@ -256,6 +298,15 @@ function Test-Fixture {
     $lab.Profile.Special = $true
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'loaded or protected'
     $lab.Profile.Special = $false
+    $lab.Profile | Add-Member NoteProperty RefCount 1
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'loaded or protected'
+    $lab.Profile.RefCount = 0
+    $lab.Hive = $true
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'loaded or protected'
+    $lab.Hive = $false
+    $lab.Pending = $true
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'pending restart'
+    $lab.Pending = $false
     $lab.Profile.LocalPath = "$Folder\Default"
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'Unexpected profile'
     $lab.Profile.LocalPath = "$Folder\defaultuser0.000"
@@ -273,7 +324,7 @@ function Test-Fixture {
     Check ($s.Phase -eq 'Oobe' -and $s.Removed -and ($lab.Actions[-3..-1] -join '|') -eq 'remove profile|remove user|/oobe /quiet /reboot') 'Removes the old profile and SID before requesting OOBE'
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'previous boot'
     $ctx.Boot += 200
-    $lab.Answer = 'clean'
+    $lab.Answer = 'y'
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'OOBE screen'
     $ctx.TokenSid = 'S-1-5-18'
     $ctx.Oobe = $true
@@ -297,16 +348,17 @@ function Test-Fixture {
     }
     $lab.FinalAnswer = 'y'
     $lab.Answer = 'no'
-    Invoke-Checkpoint $ctx $s
-    Check ($lab.Actions.Count -eq $before) 'Final Y still requires CLEAN'
-    $lab.Answer = 'clean'
     $saved = [IO.File]::ReadAllText($script:StatePath)
     [IO.File]::Delete($script:StatePath)
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'checkpoint changed'
     [IO.File]::WriteAllText($script:StatePath,$saved)
+    $lab.Pending = $true
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'pending restart'
+    Check (!$lab.Flags.Count -and $lab.Actions.Count -eq $before) 'Pending servicing preserves rollback before cleanup'
+    $lab.Pending = $false
     $lab.CleanupExit = 9
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'Disk Cleanup returned'
-    Check ($lab.Actions.Count -eq ($before + 1)) 'VM log scenario enters cleanup after Y and CLEAN'
+    Check ($lab.Actions.Count -eq ($before + 1)) 'VM log scenario enters cleanup after one explicit Y'
     $ctx.Oobe = $true
     $ctx.DesktopSid = ''
     $promptCount = $lab.FinalPrompts
@@ -332,14 +384,31 @@ function Test-Fixture {
     Invoke-Checkpoint $ctx $s
     $s = Read-Checkpoint $ctx
     Check ($s.Phase -eq 'Complete' -and !$lab.Flags.Count -and $lab.LocalSid -eq $new) 'Cleanup verified, no temporary flags, replacement account intact'
-    Check ($lab.FinalPrompts -eq $promptCount) 'Automatic OOBE needs no extra prompt'
+    Check ($lab.FinalPrompts -eq ($promptCount+3) -and $lab.Offered) 'One confirmation per cleanup attempt and an optional update offer on success'
     $before = $lab.Actions.Count
     Invoke-Checkpoint $ctx $s
     Check ($before -eq $lab.Actions.Count) 'Completed job cannot repeat'
+    $ctx.OldWindows = $false
+    $lab.Offered = $false
+    Invoke-Checkpoint $ctx $s
+    Check ($lab.Offered -and $before -eq $lab.Actions.Count) 'Completed launcher can resume post-updates without repeating cleanup'
+    $lab.Offered = $false
+    $ctx.DesktopSid = "$machine-1080"
+    Invoke-Checkpoint $ctx $s
+    Check (!$lab.Offered) 'Completed launcher never starts a handoff on another desktop'
+    $ctx.DesktopSid = ''
     $s.Preset = 1234
     [IO.File]::WriteAllText($script:StatePath, ($s | ConvertTo-Json))
     Expect-Stop { Read-Checkpoint $ctx } 'Invalid'
     $s.Preset = 0
+    $s.Schema = '2'
+    Expect-Stop { Assert-CheckpointData $s $ctx } 'Invalid or mismatched'
+    $s.Schema = 2
+    $s.Unit = @($ctx.Unit)
+    Expect-Stop { Assert-CheckpointData $s $ctx } 'Invalid or mismatched'
+    $s.Unit = $ctx.Unit
+    $s.OldSid = "$old`n"
+    Expect-Stop { Assert-CheckpointData $s $ctx } 'Invalid old account'
     $s.OldSid = "$machine-500"
     [IO.File]::WriteAllText($script:StatePath, ($s | ConvertTo-Json))
     Expect-Stop { Read-Checkpoint $ctx } 'Invalid old account'
@@ -362,7 +431,7 @@ function Test-Fixture {
         $path = Join-Path $Folder "STATE\$($ctx.Unit).json"
         $Stage = 4
         $lab.Left = @('Windows.old')
-        $lab.Answer = 'clean'
+        $lab.Answer = 'y'
         $ctx.Oobe = $false
         $ctx.DesktopSid = $new
         Invoke-Runner
@@ -373,13 +442,19 @@ function Test-Fixture {
         [IO.File]::WriteAllText(($path+'.new'),'partial')
         [IO.File]::WriteAllText("$Folder\workflow.json",'legacy')
         $Stage = 1
+        $ctx.BuildNumber = 22000
+        $ctx.Release = '21H2'
+        $ctx.OldWindows = $false
         [IO.File]::WriteAllText("$Folder\ISO\A.iso",'mock')
-        $lab.Answer = 'START'
+        $lab.Answer = 'y'
         $lab.SetupExit = 0
         Invoke-Runner
         Check ($lab.Actions[-1] -eq 'restart' -and $lab.Actions[-2] -eq '/auto upgrade /quiet /eula accept /dynamicupdate disable /diagnosticprompt enable /noreboot') 'Stage 1 keeps the production Setup options while ignoring prior state'
         $Stage = 2
-        $lab.Answer = 'audit'
+        $ctx.BuildNumber = 26300
+        $ctx.Release = '26H2'
+        $ctx.TokenSid = $new
+        $lab.Answer = 'y'
         Invoke-Runner
         Check ($lab.Actions[-1] -eq '/audit /quiet /reboot') 'Debug stage 2 goes directly to Audit Mode'
         $Stage = 3
@@ -389,17 +464,23 @@ function Test-Fixture {
         $ctx.TempSid = $old
         $lab.LocalSid = $old
         $lab.Profile = [pscustomobject]@{ Loaded=$true; Special=$false; LocalPath="$Folder\defaultuser0"; SID=$old }
-        $lab.Answer = 'delete'
+        $lab.Answer = 'y'
         Expect-Stop { Invoke-Runner } 'loaded or protected'
         $lab.Profile.Loaded = $false
         Invoke-Runner
         Check (($lab.Actions[-3..-1] -join '|') -eq 'remove profile|remove user|/oobe /quiet /reboot') 'Debug stage 3 uses the live SID and requests OOBE'
         $Stage = 4
+        Expect-Stop { Invoke-Runner } 'final, working welcome'
+        $ctx.Audit = $false
+        $ctx.TempSid = $new
+        $ctx.DesktopSid = $new
+        $ctx.TokenSid = $new
+        $lab.LocalSid = $new
         $lab.Left = @('Windows.old')
         $lab.Answer = ''
         Invoke-Runner
         Check ($lab.Left.Count -eq 1) 'Cancelling debug cleanup leaves Windows.old intact'
-        $lab.Answer = 'clean'
+        $lab.Answer = 'y'
         Invoke-Runner
         Check (!$lab.Left.Count -and !$lab.Flags.Count) 'Debug cleanup removes its temporary preset even without a checkpoint'
         Check ([IO.File]::ReadAllText($path) -eq 'broken' -and [IO.File]::ReadAllText(($path+'.new')) -eq 'partial' -and
@@ -436,7 +517,7 @@ Check ((ConvertTo-SetupPercent ([byte[]](0))) -eq 0) 'Zero progress'
 Check ((ConvertTo-SetupPercent 100) -eq 100) 'DWORD progress'
 Check ($null -eq (ConvertTo-SetupPercent 101)) 'Invalid reading ignored'
 Check ((Format-Meter 8 ([TimeSpan]::FromSeconds(80)) 'Test' $null) -match 'LIVE.*00:01:20') 'Indeterminate meter and elapsed time'
-Check ((Format-Meter 8 ([TimeSpan]::Zero) 'Test' 50) -match '##########\.{10}.*50%') 'Progress meter matches the Windows reading'
+Check ((Format-Meter 8 ([TimeSpan]::Zero) 'Test' 50) -match '#{14}\.{14}.*50%') 'Progress meter matches the Windows reading'
 Check ((Invoke-BenchProcess "$env:SystemRoot\System32\cmd.exe" '/d /c exit 42' 'Test exit') -eq 42) 'Real process runner preserves nonzero exit code'
 
 $base = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

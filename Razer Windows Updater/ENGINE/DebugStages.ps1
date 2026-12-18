@@ -1,35 +1,62 @@
-# Explicit stage launchers act only on the live machine. They do not resume
-# the normal workflow, even when an older USB record or log exists.
-function Invoke-DebugStage {
-    param([ValidateRange(1,4)][int]$Number, $Context)
+# Standalone diagnostics never read or advance workflow checkpoints.
+function Assert-DebugScreen {
+    param([int]$Number,$Context)
+    Assert-NoRecoveryOobe $Context
     if (!$Context.Elevated) { throw 'Launch this tool as administrator.' }
-    Write-Note "DEBUG  Stage $Number only. Production checkpoints are ignored and unchanged." Yellow
     Assert-Idle
+    if ($Number -in 2,3) { Assert-ResealReady $Context }
+    else { Assert-UpdateIdle }
+    $factory = $Context.TempSid -and $Context.DesktopSid -eq $Context.TempSid
+    if ($Number -eq 1) {
+        if ($Context.Hold) { throw $Context.Hold }
+        if ((Get-UpgradeRoute $Context) -in 'Unsupported','Current' -or $Context.OldWindows -or $Context.Audit -or
+            (!$factory -and (!$Context.Oobe -or $Context.DesktopSid))) { throw 'Use the first OOBE on an eligible older factory image.' }
+    }
+    if ($Number -eq 2 -and ($Context.Audit -or !$factory)) { throw 'Use the interactive defaultuser0 desktop.' }
+    if ($Number -eq 3 -and (!$Context.Audit -or $Context.DesktopSid -ne $Context.AdminSid -or
+        $Context.TokenSid -ne $Context.AdminSid -or !$Context.TempSid)) {
+        throw 'Use the built-in Administrator in Audit Mode with the old temporary SID still present.'
+    }
+    if ($Number -eq 4 -and ($Context.Audit -or !$Context.TempSid -or (!$factory -and (!$Context.Oobe -or $Context.DesktopSid)))) {
+        throw 'Use only at the final, working welcome screen. Preserve rollback files.'
+    }
+}
+
+function Invoke-DebugStage {
+    param([ValidateRange(1,4)][int]$Number,$Context)
+    Write-Note "DEBUG   Stage $Number only. No workflow record, automatic resume or next step." Yellow
+    if ($Number -eq 3) { Wait-AuditDialog $Context ([pscustomobject]@{Phase='Audit'}) }
+    Assert-DebugScreen $Number $Context
     switch ($Number) {
         1 {
             $iso = Get-MediaFile
-            Write-Note "Run the in-place upgrade from $($iso.Name) and restart."
-            Write-Note 'Starting confirms acceptance of the Microsoft license terms.' Yellow
-            $word = 'START'
+            Write-Note "Install from $($iso.Name) at the first OOBE. Y accepts the Microsoft terms." Yellow
+            Write-Note 'Keep AC and USB attached. After personalization use debug Stage 2 on the desktop.'
+            $question = 'Start the full ISO upgrade and restart?'
         }
         2 {
-            Write-Note 'Restart this installation into Audit Mode.'
-            $word = 'AUDIT'
+            Write-Note 'After restart, cancel the idle Sysprep dialog. Run debug Stage 3 in Audit Mode.'
+            $question = 'Restart the defaultuser0 desktop into Audit Mode?'
         }
         3 {
-            Write-Note 'Delete the local defaultuser0 account and unloaded profile, then restart to OOBE.' Yellow
-            $word = 'DELETE'
+            Write-Note "Current defaultuser0 SID  $($Context.TempSid)" Yellow
+            Write-Note 'No saved identity check. Confirm this belongs to the old factory desktop.' Yellow
+            Write-Note 'After restart check the new OOBE before using debug Stage 4.'
+            $question = 'Delete that account and unloaded profile, then restart to OOBE?'
         }
         4 {
-            Write-Note 'Permanently remove Windows.old and upgrade files. Rollback will be lost.' Yellow
-            Write-Note 'The current defaultuser0 account will be left alone.'
-            $word = 'CLEAN'
+            Write-Note 'Verify the new OOBE responds with no password prompt. No stored SID comparison.' Yellow
+            Write-Note 'Windows.old and rollback will be permanently lost. No account will be removed.' Yellow
+            $question = 'At the working welcome screen, run permanent cleanup?'
         }
     }
-    $answer = Read-Host "  Type $word to run stage $Number or press Enter to cancel"
-    if (([string]$answer).Trim() -ine $word) { Write-Note "Debug stage $Number cancelled."; return }
+    if (!(Read-KitYes $question)) { Write-Note "Debug stage $Number cancelled."; return }
+    $now = Get-WindowsContext
+    foreach ($field in 'Unit','Boot','TempSid','TokenSid','DesktopSid','BuildNumber','Revision') {
+        if ($now.$field -ne $Context.$field) { throw 'Machine, boot or user changed. Reopen the debug stage.' }
+    }
+    Assert-DebugScreen $Number $now
     Write-Trace "Confirmed debug stage $Number"
-    Assert-Idle
     switch ($Number) {
         1 {
             try {
@@ -42,20 +69,13 @@ function Invoke-DebugStage {
         }
         2 { Invoke-Reseal 'audit' }
         3 {
-            $now = Get-WindowsContext
-            if ($now.Unit -ne $Context.Unit -or $now.TempSid -ne $Context.TempSid) {
-                throw 'The unit or user changed while awaiting confirmation. Reopen Stage 3.'
-            }
-            if ($now.TempSid) {
-                Remove-TemporaryUser $now $now.TempSid
-            } else {
-                Write-Note 'No local defaultuser0 account found. Skipping account removal.'
-            }
+            Remove-TemporaryUser $now $now.TempSid
             Invoke-Reseal 'oobe'
         }
         4 {
-            Invoke-UpgradeCleanup $Context
-            Write-Note 'Stage 4 complete. Leave the unit on the Windows welcome screen.' Green
+            Invoke-UpgradeCleanup $now
+            Write-Note 'Stage 4 complete. Use POST_UPDATES.cmd from Shift+F10 at OOBE.' Green
+            Write-DriverReminder
         }
     }
 }

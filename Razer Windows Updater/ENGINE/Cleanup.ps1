@@ -114,6 +114,7 @@ function Clear-UpgradeFiles {
     param($Context, $State, [switch]$AllowMissingOobe)
     if ($State.Phase -ne 'Oobe') { throw 'Cleanup is only available at the final checkpoint.' }
     Assert-Screen $Context $State -AllowMissingOobe:$AllowMissingOobe
+    Assert-UpdateIdle
     Assert-OldUserGone $State.OldSid
     Clear-TemporaryPreset $Context $State
     Invoke-UpgradeCleanup $Context $State

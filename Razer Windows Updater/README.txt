@@ -1,163 +1,170 @@
   ///  R A Z E R    /    WINDOWS BENCH                       QUICK START
 ==========================================================================
 
-  RUN_WORKFLOW.cmd     Upgrade a factory-reset laptop in four stages.
-  POST_UPDATES.cmd     Finish updating that laptop at the welcome screen.
-  UPDATE_USB.cmd       Refresh the copy of the updates stored on this kit.
+  RUN_WORKFLOW.cmd     Start here. Return here after an upgrade restart.
+  POST_UPDATES.cmd     Finish Windows and .NET updates or review drivers.
+  UPDATE_USB.cmd       Refresh or verify the packages saved on this drive.
 
-Start after a fresh F9 factory reset. Stop at the first Windows welcome
-screen (OOBE). Do not create a customer account or boot from this USB.
+FOR THE TECHNICIAN
+------------------
+  1   Begin with a freshly F9-reset bench unit at the first Windows welcome
+      screen (OOBE). Leave AC power and the same trusted, writable USB
+      connected. Start Windows normally from the internal drive. Do not
+      make a customer account or continue through the region questions.
 
-Keep AC power and the same USB connected. Launch RUN_WORKFLOW.cmd once at
-each of the four screens. The drive letter may change. Nothing starts by
-itself on the next desktop. Press Enter at a confirmation to cancel.
+  2   Press Shift+F10 (sometimes Shift+Fn+F10). Replace E with the USB
+      drive letter. For a kit in a folder, include the quotes.
 
-  SCREEN                       HOW TO LAUNCH                    TYPE
-  ----------------------------------------------------------------------
-  1   First OOBE               Shift+F10, E:\RUN_WORKFLOW.cmd    START
-  2   defaultuser0 desktop     Run as administrator              AUDIT
-  3   Administrator / Audit    Cancel Sysprep, run as admin      DELETE
-  4   New OOBE                 Shift+F10, E:\RUN_WORKFLOW.cmd    CLEAN
+          E:\RUN_WORKFLOW.cmd
+          "E:\FINAL BUILD\RUN_WORKFLOW.cmd"
 
-Replace E with the USB letter. On some keyboards use Shift+Fn+F10.
-For a kit inside FINAL BUILD, run "E:\FINAL BUILD\RUN_WORKFLOW.cmd".
-To find the launcher at a command prompt, paste this one line.
+      Use dir E:\ to check the drive. The letter can change after a restart.
+      Use RUN_WORKFLOW.cmd status to see the build and next step safely.
 
-  for %D in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do @if exist %D:\RUN_WORKFLOW.cmd echo %D:
+  3   Check the unit, build and instruction on screen. Type Y and press
+      Enter to approve the displayed step. N or Enter skips it. Approving
+      an upgrade accepts the Microsoft license terms and includes a restart.
+      During an install keep the window open. LIVE or BUSY means the timer
+      is running without a current percentage. Unpacking may reach 100%
+      before installation starts. Windows controls the restart screens.
 
-1   FIRST OOBE
-    Once a day the kit checks Microsoft for newer Windows and .NET files.
-    If offered, press Enter or 1 to use the kit as it is. Choose 2 to
-    refresh the USB first, or 3 for details. An unavailable network does
-    not block Setup. You still confirm the actual upgrade separately.
+  4   Follow the route shown below. At a working welcome screen you can
+      answer Y for the optional recommended updates, or N to leave them
+      for later. The normal route never needs a KB number or a long word.
 
-    If the welcome screen is visible but Windows reports OOBE False, a
-    fresh job offers [y/N] instead of START. Type Y to start Setup once
-    and accept the license terms. N or Enter cancels without saving a job.
-    Check the media name and free space. START confirms acceptance of
-    Microsoft's license terms. Windows Setup upgrades in place. The loader
-    shows elapsed time and Windows' reported progress. LIVE means no current
-    percentage. A stationary percentage can be normal. Keep the window open.
-    After the first reboot Windows controls the screen. Let all restarts
-    finish. Do not start Setup again.
+FAST PATH   /   24H2 AND 25H2
+-----------------------------
+  The launcher checks the actual build, version, edition and architecture.
+  On supported x64 Home and Pro family images, it uses Microsoft's small
+  26H2 enablement package. This route stays at the welcome screen. There
+  is no ISO setup, Audit Mode, account deletion or rollback cleanup.
 
-2   DEFAULTUSER0 DESKTOP
-    Confirm the upgraded desktop is usable and check the Windows build
-    shown on screen. Right-click RUN_WORKFLOW.cmd and run as administrator.
-    AUDIT restarts into Audit Mode. Do not send this desktop directly back
-    to OOBE. If Windows asks for an unknown password, stop and report it.
+  If Windows needs preparation, Y stages the required stack when needed
+  and the selected cumulative update. Let all Windows restarts finish.
+  Use Shift+F10 and RUN_WORKFLOW.cmd again. Check the displayed version
+  and answer Y to the 26H2 switch. If already prepared, only this switch
+  is needed. After the restart, reopen the same launcher to verify build
+  26300 and choose whether to run post-updates.
 
-3   AUDIT MODE
-    Wait for the built-in Administrator desktop. Cancel the idle System
-    Preparation Tool dialog. Do not click OK or select Generalize.
-    DELETE removes the old defaultuser0 profile and local account by their
-    recorded security identifier (SID). The kit verifies removal and asks
-    Windows to restart into OOBE.
+  An existing 26H2 image goes straight to the update offer. An older,
+  compatible image can use the ISO route. Unsupported branches, conflicting
+  versions and detected compatibility holds stop for review. The offline
+  check cannot see every Microsoft hold. Use approved factory images only.
 
-4   NEW OOBE
-    Confirm the welcome screen responds and shows no sign-in loop. The kit
-    checks for a replacement account with a different SID. Leave it alone.
-    If the OOBE flag is off, the Stage 3 checkpoint, new boot and replacement
-    desktop can qualify for a backup question. Type Y only if the final
-    welcome screen really is visible. Enter or N leaves rollback available.
-    This extra question is skipped when Windows detects OOBE normally.
-    CLEAN permanently removes Windows.old, including prior files and the
-    option to roll back the upgrade. Wait for the green COMPLETE message.
-    Keep the USB connected for the optional updates below. If skipping
-    updates, close the prompt and remove the USB. Leave the first setup
-    screen for the customer. Do not create an account.
+ISO PATH   /   FOUR SCREENS
+---------------------------
+  1   FIRST OOBE
+      Confirm the correct media, sufficient space and AC power. Y starts
+      in-place Windows Setup. Let all restarts finish. If Windows requests
+      personalization, complete the required screen before continuing.
+      Never restart Setup just because a desktop has not appeared yet.
 
-OPTIONAL UPDATES AFTER COMPLETE
--------------------------------
-Run "E:\FINAL BUILD\POST_UPDATES.cmd" at the welcome screen with Shift+F10.
-Follow the recommendation in the menu. No update numbers to look up.
+  2   DEFAULTUSER0 DESKTOP
+      Wait for a usable desktop. If the console does not appear, right-click
+      RUN_WORKFLOW.cmd and choose Run as administrator. Y records the old
+      temporary account's security identifier (SID) and enters Audit Mode.
+      Do not send this desktop straight back to OOBE. Never guess a password.
 
-  1   Windows from USB. Type INSTALL, wait and follow the restart advice.
-      Some laptops need a preparation pass. Reopen the tool after each
-      restart. Choose 1 again only when the tool recommends it.
-  2   Check online for remaining Windows and .NET fixes. Review the list.
-      Type ALL and then INSTALL for all listed fixes, or Enter to skip.
-  3   Check drivers if a device needs attention. Select individual drivers.
-  4   Offline app fixes for .NET Framework. Normally handled by option 2.
+  3   BUILT-IN ADMINISTRATOR / AUDIT
+      Cancel the idle System Preparation Tool dialog. Do not click OK or
+      Generalize. If it is working, wait. The launcher can wait two minutes
+      for the idle dialog to close. Run as administrator if needed.
+      Y removes only the recorded defaultuser0 and its unloaded profile
+      via Windows. It checks the result before asking Sysprep for OOBE.
 
-After any required restart, recheck option 2. Verify the welcome screen
-works before handoff. See POST_UPDATES\README.txt for the full bench guide.
+  4   NEW OOBE
+      At the new country or language screen use Shift+F10 and the launcher.
+      Check the screen responds and there is no sign-in loop. The old SID
+      must be gone. Windows must have made a replacement with a different
+      SID. Leave this new account alone. Y permanently removes Windows.old,
+      old installation files and the option to roll back. If uncertain,
+      press Enter to preserve rollback. Wait for COMPLETE.
 
-REFRESH THE KIT DURING DOWNTIME
--------------------------------
-Open UPDATE_USB.cmd on a networked bench PC. It checks Microsoft every
-time. Choose 1 to refresh the USB. Leave it connected until the tool
-finishes. Choose 2 to check the saved files, or 3 for details. Nothing
-installs on the bench PC. Interrupted downloads can resume on the next
-refresh. For command-line options and recovery see MAINTENANCE\README.txt.
+  During ISO steps the kit tries to reopen its console at the two expected
+  desktop sign-ins. No password is stored. It cannot accept personalization
+  or approve a step for you. Use Shift+F10 at OOBE. If OOBE detection is
+  inconclusive the launcher can accept a matching factory session with a
+  manual confirmation. Always check the actual screen first.
 
-The refresh leaves the factory recovery partition, drivers, Windows ISO
-and scripts alone. Your lead technician handles new media separately.
+MONTHLY UPDATES AND HANDOFF
+---------------------------
+  Choose Y at the completion offer or reopen POST_UPDATES.cmd and choose Y.
+  The first connected pass of the day checks Microsoft for newer USB files.
+  A new KB notice waits 12 seconds. Press Y to refresh the USB first.
+  This can take considerably longer. N, Enter or no input keeps the current
+  files. The recommended pass continues. Only the timed notice accepts a
+  single key without Enter.
+
+  Windows and .NET fixes are grouped when possible. Some prerequisites
+  need their own restart. Confirm the restart with Y. When the country
+  screen returns, press Shift+F10 and run POST_UPDATES.cmd again to verify
+  the last pass and pick up the rest. The main launcher can also offer
+  further updates after a completed job. It never repeats account cleanup.
+
+  POST_UPDATES.cmd choices
+      Y   Recommended USB + eligible online software.
+      1   Local Windows and .NET batch.
+      2   Online software review. Y selects all, or enter listed numbers.
+      3   Hardware drivers. Choose only the relevant device numbers.
+      4   Local .NET Framework update only.
+
+  Finish all restarts. Use 2 for the final online software check. Check
+  Windows Update for hardware drivers and Razer support for the exact model.
+  Test Wi-Fi, sound, graphics, keyboard and touchpad. Verify the unit boots
+  to a responsive welcome screen without the USB or a password prompt.
+  Leave it at that screen. Record any incomplete checks before handoff.
+  See POST_UPDATES\README.txt for the update and recovery guide.
 
 IF A STEP STOPS
 ---------------
-Read the STOP message. Use E:\RUN_WORKFLOW.cmd status to check the current
-screen, unit ID and checkpoint without changing anything. Keep that unit's
-LOGS and STATE files with the error code. A checkpoint names the next
-expected screen. Never edit it to advance a job.
+  Keep the unit's LOGS and STATE files and the exact error code. Check
+  RUN_WORKFLOW.cmd status. Never edit a checkpoint to skip a screen.
 
-* If Setup or Sysprep is busy, wait. Only cancel the idle Audit welcome
-  dialog. For a missing ISO or elevation error, fix that item and relaunch.
-* If Setup returns an error, check the code and Windows logs listed in
-  Debugging\VM_CHECKLIST.txt. A SetupFailed retry is available at the first
-  OOBE after the problem has been resolved and no Windows.old exists.
-* If the account, screen or unit is wrong, check the USB and wait for the
-  expected screen. Do not remove an account manually. If Sysprep failed,
-  preserve the diagnostics and restore the VM snapshot or F9 image.
-* If Windows retains files, leave the unit at final OOBE. Wait for cleanup
-  to finish, close any other Disk Cleanup session and retry CLEAN. Report
-  persistent leftovers. Do not hand off the unit as complete.
-* If a checkpoint was interrupted, or Windows rolls back or loops, stop
-  and give the lead technician the unit ID, log and checkpoint. Do not
-  force another upgrade or erase state during the job.
+  * Busy tool, missing elevation or pending restart. Finish current work,
+    fix the condition and reopen the indicated launcher.
+  * Package problem. Check POST_UPDATES.cmd verify. Try online option 2
+    for missing fixes. A failed feature step can offer the ISO after
+    checking the logs. RUN_WORKFLOW.cmd iso requests the full ISO route
+    on an eligible source. It cannot override a hold or an active job.
+  * Setup error. Review Panther and SetupDiag. Resolve the issue before
+    retrying. Keep rollback files if Setup rolled back or is interrupted.
+  * Wrong SID, sign-in prompt or unresponsive welcome screen. Stop before
+    deletion or cleanup. Keep the old installation. Report the unit ID.
+  * Recovery OOBE. A blue "Hi there" page may lead to "Why did my PC
+    restart?" even after successful updates. Do not hand off or proceed
+    with cleanup. Connect AC and a network and follow Windows recovery.
+    If this repeats, keep the logs and ask the lead to review the image.
+  * Cleanup left files. Wait for file locks to clear, close other cleanup
+    sessions and retry the final step. Preserve any interrupted .new files.
+  * Confirmed Sysprep failure or unrecoverable boot/sign-in loop. Do not
+    retry Sysprep. Have the lead review the evidence. Reset a failed bench
+    image and use standard Windows Update if it cannot be recovered.
 
-PREPARE A USB
--------------
-Use writable NTFS or exFAT media. A 64 GB drive leaves room for growth.
-A 32 GB drive works when it has enough free space for the new files
-alongside the old ones. FAT32 cannot hold the large installation files.
-Copy all three launchers, ENGINE, Debugging, MAINTENANCE and POST_UPDATES.
-Keep exactly one approved Windows Home image in ISO\. Copy the full
-POST_UPDATES folder as a unit so Packages.json matches its files.
-Keep the ISO, STATE and LOGS on an existing kit intact. Never mirror
-an empty STATE folder over jobs in progress.
+PREPARE AND MAINTAIN THE USB
+----------------------------
+  Use writable NTFS or exFAT media. A 64 GB drive leaves room for growth.
+  FAT32 cannot hold the big packages. Copy all three launchers and the
+  complete ENGINE, ISO, POST_UPDATES, MAINTENANCE and Debugging folders.
+  Keep exactly one approved Windows 11 26H2 ISO. Verify the media supports
+  the source edition, architecture and system UI language. Do not mix
+  script versions, edit package hashes or drop extra MSUs into folders.
 
-Use a clean master when making more kits. LOGS and STATE are created
-automatically on the USB. They stay with the kit and are never copied onto
-the client by the scripts. Different installations get separate records.
-LOGS\<unit> contains the launches and optional update logs for that unit.
-The five most recently used unit folders are kept. Starting a sixth unit
-expires the least recently used unit's toolkit logs. Reusing a unit
-refreshes its place. Save important failure logs before rotating the USB.
-Older flat kit logs are grouped on the next logged launch. The small
-STATE\<unit>.json checkpoints remain independent of log rotation.
+  Run UPDATE_USB.cmd on the copy you want to refresh. Choose 1 to update,
+  2 to verify, or 3 for details. The tool updates the Windows and .NET
+  cache only. See MAINTENANCE\README.txt for offline and recovery behavior.
 
-DEBUGGING
----------
-For testing only. Each launcher runs exactly the selected action after
-confirmation. It ignores the detected setup screen, all saved checkpoints
-and previous logs. It writes a fresh log without changing production state.
-Use the next debug launcher yourself if continuing a manual test.
+  Make new kits from a clean master. Keep the working drive's existing
+  STATE and LOGS intact. Do not overwrite an in-progress unit's records.
+  The five most recently used unit log folders are retained. Export needed
+  diagnostics before rotation. STATE\<unit>.json tracks upgrade checkpoints.
+  STATE\<unit>.updates.json tracks pending monthly work independently.
 
-Debugging\STAGE_1.cmd           First OOBE, start the ISO upgrade.
-Debugging\STAGE_2.cmd           Upgraded defaultuser0 desktop to Audit Mode.
-Debugging\STAGE_3.cmd           Audit Mode, remove defaultuser0, reboot to OOBE.
-Debugging\STAGE_4.cmd           CLEAN removes Windows.old and setup files.
+  Debugging\SHOW_STATUS.cmd        Inspect this unit and the current route.
+  Debugging\PREVIEW_LOADER.cmd     Preview the progress bar.
+  Debugging\RUN_TESTS.cmd          Run the safe offline regression tests.
+  Debugging\VM_CHECKLIST.txt       Live tests, troubleshooting and references.
+  Debugging\VALIDATION.txt         Pilot results and known limitations.
 
-Confirm the screen yourself. Stage 3 targets the current local defaultuser0
-and refuses a loaded profile. Stage 4 does not check for a replacement
-account or require Stage 3 evidence. It permanently removes rollback files.
-All four require elevation. If a Windows tool is busy, wait and try again.
-Use RUN_WORKFLOW.cmd without a stage argument for normal customer units.
-
-Debugging\SHOW_STATUS.cmd       Read the live system and checkpoint.
-Debugging\PREVIEW_LOADER.cmd    Watch a five-second simulation.
-Debugging\VM_CHECKLIST.txt      Pilot tests, diagnostics and Windows limits.
-
-Validate this workflow on a disposable VM and a representative F9-reset
-unit before handing out production kits.
+  Debugging\STAGE_1.cmd through STAGE_4.cmd perform real individual actions.
+  They bypass normal checkpoint history. Keep them for disposable tests.
+  Pilot the final kit on a representative F9-reset model before wider use.

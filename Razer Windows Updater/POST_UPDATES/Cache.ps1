@@ -14,79 +14,124 @@ function Get-CachedOptions {
     }
 }
 
-function Install-CachedPackage {
-    param([string]$File)
-    # Pass only the target. DISM resolves the adjacent checkpoint when needed.
-    $arguments = '/Online /English /Add-Package /PackagePath:"{0}" /NoRestart' -f $File
-    return Invoke-ServicingProcess "$env:SystemRoot\System32\dism.exe" $arguments
+function Get-DotNetTargetVersion {
+    param([string]$Path)
+    # Called only after checking the entire package against its Catalog hash.
+    # Read the actual identity so a newer rollup also satisfies this target.
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('RazerNet-' + [guid]::NewGuid().ToString('N'))
+    $files = @()
+    $null = [IO.Directory]::CreateDirectory($dir)
+    try {
+        $null = & "$env:SystemRoot\System32\expand.exe" '-F:*.xml' $Path $dir
+        $files = @(Get-ChildItem -LiteralPath $dir -File -Filter '*.xml')
+        if ($LASTEXITCODE -or $files.Count -ne 1) { throw 'Cannot identify the .NET package. Use the online check.' }
+        $xml = [xml]::new()
+        $xml.XmlResolver = $null
+        $xml.Load($files[0].FullName)
+        $identity = $xml.unattend.servicing.package.assemblyIdentity
+        if (@($identity).Count -ne 1 -or $identity.name -ne 'Package_for_DotNetRollup_481' -or
+            $identity.processorArchitecture -ne 'amd64' -or $identity.publicKeyToken -ne '31bf3856ad364e35' -or
+            $identity.version -notmatch '^10\.0\.\d+\.\d+$') { throw 'Unexpected .NET identity. Use the online check.' }
+        return [version]$identity.version
+    } finally {
+        foreach ($file in $files) { Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue }
+        [IO.Directory]::Delete($dir,$false)
+    }
+}
+
+function Test-MonthlyPlatform {
+    param($Os,$Inventory)
+    return ($Os.Type -eq 'Client' -and $Os.Architecture -eq 'AMD64' -and
+        $Os.Release -eq '26H2' -and $Os.Build -eq 26300 -and $Os.Build -eq $Inventory.Build)
+}
+
+function Get-WindowsTarget {
+    param($Os,$Inventory)
+    if (!(Test-MonthlyPlatform $Os $Inventory)) { return }
+    Get-CachedOptions $Os.Build $Os.Revision $Os.Architecture $true $Inventory
+}
+
+function Invoke-UsbBatch {
+    param([string[]]$Paths,[string[]]$Labels)
+    Assert-UpdateIdle
+    $banner = $Labels -join ' + '
+    Write-UpdateMessage "Installing $banner" Green
+    Write-UpdateMessage 'One Windows servicing session. Progress can pause or reset per package.' Cyan
+    $code = Install-CachedPackage -File $Paths
+    Write-UpdateLog ('{0}   DISM exit 0x{1:X8}' -f $banner,$code)
+    if ($code -notin 0,3010) {
+        if ($code -eq 0x800F082F) { $script:Run.Reboot = $true }
+        Write-UpdateLog "Review $env:SystemRoot\Logs\DISM\dism.log and $env:SystemRoot\Logs\CBS\CBS.log"
+        throw (Get-ServicingFailure $code)
+    }
+    $script:Run.Work = $true
+    $script:Run.FullScan = $false
+    if ($code -eq 3010 -or (Test-RestartNeeded)) { $script:Run.Reboot = $true }
 }
 
 function Invoke-CachedUpdates {
-    param($Os, [switch]$DotNet)
-    $inventory = Get-KitInventory $PSScriptRoot
-    if ($Os.Build -ne $inventory.Build -or $Os.Architecture -ne 'AMD64') {
-        Write-UpdateMessage 'These USB updates do not apply to this Windows build. Choose 2 for an online check.' Yellow
+    param($Os,[switch]$DotNet,$Inventory)
+    if (!$Inventory) { $Inventory = Get-KitInventory $PSScriptRoot }
+    if (!(Test-MonthlyPlatform $Os $Inventory)) {
+        Write-UpdateMessage 'Use RUN_WORKFLOW.cmd for the 26H2 upgrade, or choose 2 for online fixes.' Yellow
         return
     }
     Assert-UpdateIdle
-    $installed = $false
-    if ($DotNet) {
-        $installed = [bool](Get-CimInstance -ClassName Win32_QuickFixEngineering -Filter "HotFixID='$($inventory.DotNet.KB)'" -ErrorAction SilentlyContinue)
-    }
-    $choice = Get-CachedOptions $Os.Build $Os.Revision $Os.Architecture $installed $inventory |
-        Where-Object { ($_.Folder -eq 'DotNet') -eq $DotNet.IsPresent } | Select-Object -First 1
-    if (!$choice) {
-        Write-UpdateMessage 'No newer fix in this USB set. Reopen POST_UPDATES.cmd and choose 2 to check online.' Green
-        return
-    }
-
-    $next = 'Run POST_UPDATES.cmd and choose 2 to check online.'
-    switch ($choice.Folder) {
-        'Baseline' {
-            Write-UpdateMessage 'WINDOWS   Step 1 of 2   /   Prepare this version of Windows' Green
-            Write-UpdateMessage 'This preparation package brings Windows up to the required starting point.'
-            Write-UpdateMessage 'After this step, restart and choose 1 again. The tool will pick step 2.' Cyan
-            $next = 'Run POST_UPDATES.cmd and choose 1 again.'
+    $paths = @()
+    $labels = @()
+    $stack = $null
+    $netTarget = $null
+    $win = if (!$DotNet) { Get-WindowsTarget $Os $Inventory }
+    if ($win) {
+        if ($win.Folder -eq 'Baseline') {
+            Write-UpdateMessage 'First prepare Windows. The next pass needs the installed baseline.' Cyan
         }
-        'Cumulative' {
-            Write-UpdateMessage 'WINDOWS   Step 2 of 2   /   Install the main Windows fixes' Green
-            Write-UpdateMessage 'After this step, check online for any newer fixes.'
-        }
-        'DotNet' {
-            Write-UpdateMessage 'APPS   /   Update .NET Framework from this USB' Green
-            Write-UpdateMessage 'This fixes a Windows component used by some apps. It does not change the Windows build.'
-        }
-    }
-    Write-UpdateLog "Selected $($choice.KB) / $($choice.Folder) on $($Os.Build).$($Os.Revision)"
-    if (!(Confirm-UpdateInstall $choice.Label)) {
-        Write-UpdateMessage 'Cancelled. No installation started.'
-        return
-    }
-    Assert-UpdateIdle
-    Write-UpdateMessage 'Checking the files on the USB. Keep power and USB connected.'
-    $path = Test-PackageSet $PSScriptRoot $choice.Folder
-    Assert-UpdateIdle
-    Write-UpdateMessage 'Installing. The percentage is for the current task and can pause or start over.' Cyan
-    Write-UpdateLog "Starting DISM for $($choice.KB)"
-    $code = Install-CachedPackage $path
-    Write-UpdateLog ('{0} DISM exit 0x{1:X8}' -f $choice.KB,$code)
-    switch ($code) {
-        0 {
-            $now = Get-UpdateOs
-            Write-UpdateLog "After install $($now.Build).$($now.Revision)"
-            if ((Test-RestartNeeded) -or ($choice.Target -and $now.Revision -lt $choice.Target)) {
-                Show-RestartInstructions $next
-            } else {
-                Write-UpdateMessage "Windows finished installing. $next" Green
+        try {
+            # Newer releases require the September baseline and an installed
+            # October-or-later servicing stack before the main package.
+            if ($win.Folder -eq 'Cumulative' -and (Get-InstalledPackageVersion Stack) -lt [version]'26100.9971.0.0') {
+                $stack = Test-PlatformFile Stack
             }
+            $paths += Test-PackageSet $PSScriptRoot $win.Folder $Inventory
+            $labels += $win.KB
+        } catch {
+            Write-UpdateIssue "Windows USB check failed. $($_.Exception.Message)"
+            $stack = $null
+            $win = $null
         }
-        3010 { Show-RestartInstructions $next }
-        0x800F081E { throw 'Windows says this fix is not applicable. Choose 2 to check online.' }
-        0x800F081F { throw 'Windows could not find required source files (0x800F081F). Save the USB log and try option 2. Do not force this update.' }
-        default {
-            $hex = '0x{0:X8}' -f $code
-            Write-UpdateLog "See $env:SystemRoot\Logs\DISM\dism.log and $env:SystemRoot\Logs\CBS\CBS.log"
-            throw "Windows installation failed ($hex). Keep the USB log for your lead technician."
+    }
+    try {
+        $net = Test-PackageSet $PSScriptRoot 'DotNet' $Inventory
+        $version = Get-DotNetTargetVersion $net
+        $installed = Get-InstalledPackageVersion DotNet
+        Write-UpdateLog ".NET 4.8.1 installed $installed / USB $version"
+        if ($installed -lt $version) {
+            $netTarget = $version
+            $paths += $net
+            $labels += $Inventory.DotNet.KB
+        } else { Write-UpdateMessage '.NET Framework is current for this USB.' Green }
+    } catch { Write-UpdateIssue ".NET USB check failed. $($_.Exception.Message)" }
+    if (!$paths.Count) {
+        if (!$script:Run.Failed) { Write-UpdateMessage 'No newer applicable fixes in this USB selection.' Green }
+        return
+    }
+    $now = Get-UpdateOs
+    if (!(Test-MonthlyPlatform $now $Inventory) -or $now.Revision -ne $Os.Revision) { throw 'Windows changed during checks. Reopen POST_UPDATES.cmd to recalculate.' }
+    if ($stack) {
+        Write-UpdateMessage 'Preparing the Windows servicing stack before the main update.' Cyan
+        Invoke-UsbBatch @($stack) @('KB5135565')
+        if ($script:Run.Reboot) { $script:Run.Stack = '26100.9971.0.0'; return }
+        if ((Get-InstalledPackageVersion Stack) -lt [version]'26100.9971.0.0') {
+            throw 'Windows has not registered the required servicing stack. Use the online scan.'
         }
+    }
+    Invoke-UsbBatch $paths $labels
+    if ($win) { $script:Run.Revision = [int]$win.Target }
+    if ($netTarget) { $script:Run.DotNet = [string]$netTarget }
+    if (!$script:Run.Reboot) {
+        if (($win -and (Get-UpdateOs).Revision -lt $win.Target) -or
+            ($netTarget -and (Get-InstalledPackageVersion DotNet) -lt $netTarget)) {
+            $script:Run.Reboot = $true
+        } else { Write-UpdateMessage 'USB package versions verified.' Green }
     }
 }

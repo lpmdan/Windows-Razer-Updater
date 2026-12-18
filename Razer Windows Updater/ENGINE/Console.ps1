@@ -46,9 +46,8 @@ function Show-Stage {
 }
 
 function Confirm-Step {
-    param([string]$Word)
-    $answer = Read-Host "  Type $Word to proceed, or press Enter to cancel"
-    if ($answer.Trim() -ieq $Word) { return $true }
+    param([string]$Question)
+    if (Read-KitYes $Question) { Write-Trace "YES    $Question"; return $true }
     Write-Note 'Cancelled. Checkpoint unchanged.' Yellow
     return $false
 }

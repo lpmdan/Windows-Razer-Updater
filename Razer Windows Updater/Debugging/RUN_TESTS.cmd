@@ -13,7 +13,7 @@ echo.
 echo   ///  R A Z E R    /    BENCH CHECKS
 echo   No Windows installation, servicing, cleanup or restart.
 echo.
-for %%T in (WORKFLOW UPDATES STORE MAINTENANCE) do (
+for %%T in (WORKFLOW FEATURE UPDATES SESSION STORE MAINTENANCE) do (
     "%PS%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0TEST_%%T.ps1"
     if errorlevel 1 goto failed
 )

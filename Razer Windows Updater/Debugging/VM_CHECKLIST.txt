@@ -1,168 +1,226 @@
-RAZER   ///   PILOT TEST AND DIAGNOSTICS
-=========================================
+  ///  R A Z E R    /    PILOT TEST AND DIAGNOSTICS
+==========================================================================
 
-Scope
+SCOPE
 -----
-Use the kit on a freshly reset unit before customer setup. Test the specific
-F9 image separately from any Insider or Dev VM. Their behavior can differ.
-The kit displays the running build for review and never compares Windows
-editions or builds to the ISO. The offline updates target a specific
-servicing branch. Check that branch when changing the approved media.
+Use a disposable snapshot first. Test each OEM F9 image separately before
+release. An Insider VM, a retail Home VM and a factory image can behave
+differently. Check the kit is from your trusted master. The upgrade is
+for preparation before customer use. Microsoft limits Sysprep support to
+image preparation and excludes reconfiguring a deployed PC.
 
-Windows Setup still applies its own hardware, migration and media rules.
-Current versions of /auto upgrade require the same system default
-UI language. Two Home images can still have different default languages.
-The kit never falls back to a clean install. A return to the defaultuser0
-desktop and the creation of a new account at OOBE are observations to
-validate on your images. A new SID alone cannot prove the welcome screen
-works. Microsoft limits Sysprep support to image preparation and excludes
-reconfiguration of an already deployed installation.
+Use a writable drive in the VM. A virtual DVD cannot save state. Leave AC
+power connected. Disconnect unrelated media and record the test hardware,
+OS, edition, language, available space and times. A snapshot of the OS
+alone will not restore the USB. Save matching copies of STATE and LOGS.
 
-Before live testing
--------------------
-1. Take a snapshot at initial OOBE. Connect the USB as a writable local
-   drive in the VM. A virtual DVD or read-only shared folder cannot save
-   checkpoints. Disconnect unrelated disks and keep the unit on AC.
-2. On a bench PC, run Debugging\RUN_TESTS.cmd for offline checks. It uses
-   fake media, users and downloads. No Setup, Sysprep, Windows servicing,
-   account deletion, Disk Cleanup or reboot takes place. For the optional
-   network tests and space requirements see MAINTENANCE\README.txt.
+SAFE FIRST CHECKS
+-----------------
+[ ] Run Debugging\RUN_TESTS.cmd on a bench PC for local regression tests.
+    The tests exercise decisions using simulated users, tools, downloads
+    and Windows Update objects. They never run Setup, change local accounts,
+    install updates, run Sysprep, clean the OS or request restarts.
+    The live argument also contacts Microsoft and tests a refresh in a
+    temporary copy. See MAINTENANCE\README.txt for space requirements.
 
-3. Try RUN_WORKFLOW.cmd demo and RUN_WORKFLOW.cmd status. These modes do
-   not mount the ISO or write anything to the kit. Note the displayed unit
-   ID. The ID derives from the local machine SID and firmware UUID. A new
-   drive letter is fine. A different unit ID mid-job needs investigation.
+[ ] Use Debugging\SHOW_STATUS.cmd and Debugging\PREVIEW_LOADER.cmd.
+    RUN_WORKFLOW.cmd status shows the Windows build, current screen,
+    task, checkpoint, package targets and active tools. The route describes
+    the current OS. A pending checkpoint takes priority. POST_UPDATES.cmd
+    status checks Windows and the cache. POST_UPDATES.cmd verify hashes
+    the payloads without installing them. The demo modes animate only.
 
-Live pilot
-----------
-[ ] Try UPDATE_USB.cmd check and UPDATE_USB.cmd verify on a bench PC.
-    Test a disconnected Stage 1 with no recent check on a disposable kit.
-    The normal confirmation must still appear. An offered refresh should
-    be skippable with Enter. Verify START or Y is still separately required.
+[ ] At the country screen use Shift+F10. Check elevation and the unit ID.
+    The ID uses the local machine SID and firmware UUID. A drive letter
+    change is OK. A unit ID change mid-job needs investigation. A reported
+    OOBE API match means setup is incomplete. Always check the visible
+    screen, including after personalization. Legacy OOBE flags can be zero.
 
-[ ] First OOBE. Use Shift+F10. Confirm Ready, Audit False and elevation.
-    If OOBE reports False despite the visible welcome screen, use Y instead
-    of START. Try cancelling with Enter. Confirm no new checkpoint or mounted
-    DVD remains. Relaunch and confirm. Time the entire run separately
-    from the loader's pre-reboot timer.
+[ ] Try Enter and N on each prompt before approving the action with Y.
+    Only the optional daily refresh banner accepts one key without Enter.
+    Cancelling a step must leave the step available for manual relaunch.
+    A verified previous step may already have its completion saved.
 
-[ ] Setup. Verify the quiet installation, visible meter and first restart.
-    Leave the USB in place. A missing reading gives an animated pulse.
-    The launcher waits for the process tree, accepts 0 or 3010, saves
-    Desktop and requests the first reboot. Later reboots belong to Windows.
+PACKAGE UPGRADE
+---------------
+[ ] On 24H2 (26100) and 25H2 (26200), verify Home or Pro family, x64,
+    no known hold, no active tool or pending reboot. Use RUN_WORKFLOW.cmd.
+    Check the source revision against POST_UPDATES\README.txt. Confirm
+    the stack comes first if required. An eligible existing 26H2 unit
+    should go directly to the update offer. A different servicing branch
+    such as 26H1 must never receive the switch.
 
-[ ] Upgraded desktop. Verify the desktop belongs to defaultuser0, the
-    expected OS is installed, and Windows.old was created. Confirm OEM apps,
-    services and drivers survived. Save a snapshot here. The launcher
-    identifies Explorer's owner in the current session separately from the
-    elevated console. Confirm AUDIT. Do not reboot to OOBE by hand.
+[ ] Approve preparation if offered. Check the requested restart and wait
+    through all Windows restarts. At OOBE press Shift+F10 and reopen the
+    launcher. Confirm the expected baseline is present. Approve KB5121794
+    and return again after restart. Expect 26H2 build 26300, no Windows.old,
+    no Audit step, the existing temporary account and the update offer.
+    Check both a prepared and an older source. Record total elapsed time
+    separately from DISM time.
 
-[ ] Audit Mode. Cancel the idle Sysprep dialog. Confirm Audit True and the
-    built-in Administrator shell. Check that the old profile is unloaded.
-    Confirm DELETE. The profile must be removed before the old account.
-    Confirm the unit reboots without asking to create a user.
+[ ] On a separate copy, damage one test package before starting. Check the
+    hash error, absence of servicing for the bad file and separately
+    confirmed fallback where offered. After an unsuccessful feature step,
+    investigate CBS before choosing an ISO retry. Never force applicability.
 
-[ ] Final OOBE. Confirm the region or language screen responds. Confirm
-    the old SID is absent from local users, Win32_UserProfile and ProfileList.
-    Windows must create a different defaultuser0 SID. Keep a snapshot before
-    CLEAN. Test a normal restart here in the VM and check for the old loop.
-    If OOBE fails, preserve Windows.old and investigate before cleanup.
+ISO UPGRADE
+-----------
+[ ] Restore initial OOBE and its matching clean USB state. Check the ISO
+    edition, architecture and default system UI language. Even two Home
+    images can differ. RUN_WORKFLOW.cmd iso requests full Setup. Y accepts
+    the terms and authorizes the upgrade including its first restart.
+    Check the mounted media, progress and Setup exit. A moving indicator
+    without a percentage means Windows has not supplied one. The kit
+    never falls back to a clean install.
 
-[ ] On the VM that reports OOBE False, keep the original USB STATE file.
-    Start RUN_WORKFLOW.cmd and press N at the final screen question. Verify no
-    cleanup was attempted. Relaunch, answer Y and then type CLEAN. The backup
-    prompt requires a recorded removal, a different boot, and Explorer
-    running as the replacement defaultuser0. The old account, old profile
-    and old ProfileList entries must all be absent.
+[ ] After Setup restarts, complete required personalization. Check whether
+    the console reopens on the usable defaultuser0 desktop. If absent,
+    run RUN_WORKFLOW.cmd as administrator. Use status to check build
+    26300, Windows.old, expected desktop owner and elevation. Check OEM
+    software and devices survived. Snapshot here. Y records the old SID
+    and profile, then requests Audit Mode. Never guess a password.
 
-[ ] Confirm CLEAN and wait for COMPLETE. Verify Windows.old, $WINDOWS.~BT
-    and $WINDOWS.~WS are absent on the system drive. Inspect the USB log.
-    No kit-specific tasks, startup entries, local script copies, temporary
-    users or auto-logon settings should be present. Remove the USB, restart
-    once more and confirm Windows still presents a usable first screen.
+[ ] On the built-in Administrator desktop, cancel the idle System
+    Preparation Tool dialog. Never use OK or Generalize. If it is working,
+    wait. Check the two-minute wait and automatic console or relaunch.
+    Confirm Audit True, the old account's SID, an unloaded nonspecial
+    profile under the local profile root and no other active installation.
+    Y removes the matched profile via Windows before the recorded account.
+    Verify the log shows successful removal before the OOBE handoff.
 
-[ ] In a disposable clone, complete OOBE with a test account. Verify login,
-    Razer software, networking, device drivers, recovery and activation.
-    Repeat the pilot on an F9-reset test unit before wider use.
+[ ] At final OOBE, use Shift+F10 and RUN_WORKFLOW.cmd. Verify the old SID
+    is absent from local accounts, Win32_UserProfile, ProfileList including
+    its .bak key, and loaded hives. Check the replacement defaultuser0 has
+    a different SID. Never remove the new one. The SID alone cannot prove
+    the experience works. Test the country screen. If detection is uncertain,
+    confirm manually only with the correct welcome screen on display.
 
-[ ] In another snapshot at the working welcome screen, use STAGE_4.cmd from
-    Debugging with a fresh kit and no STATE or previous logs. Expect only
-    the CLEAN confirmation. Verify the new user remains, the log shows
-    completion and no production checkpoint was created. Debug stages ignore
-    existing records as well. Use the normal launcher to test resume logic.
+[ ] Stop on a recovery welcome screen. On the pilot, Windows set
+    RecoveryOOBEEnabled=1 under HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE
+    while OOBEInProgress=1 with msoobe and oobeldr present. The kit treats
+    this combination as recovery. A dormant registry value alone does not
+    authorize or block a job. Never clear Windows setup flags by hand.
+    "Hi there" can lead to "Why did my PC restart?" even after CBS reports
+    success. Check this on a disposable clone, never by progressing through
+    customer setup on a sale unit. Follow Windows recovery and keep Panther.
 
-[ ] Separately, snapshot the completed unit and run POST_UPDATES.cmd verify.
-    Run POST_UPDATES.cmd demo. Confirm the moving bar stays on one row.
-    Test each desired package and restart back to the welcome screen between
-    Windows passes. Check the displayed OS revision after restart. Test
-    the online scans without selecting anything first. Check the update log
-    for progress during unpacking, the result code and restart instructions.
-    A VM only shows drivers for its virtual hardware. Check a real laptop
-    separately.
+[ ] Press N to keep rollback. Save a snapshot, restart normally and ensure
+    the welcome screen returns without a sign-in loop. Y on the working final
+    screen permanently removes rollback. Verify Windows.old, $WINDOWS.~BT
+    and $WINDOWS.~WS are gone, no kit task remains and Complete is saved.
+    The optional post-update question should appear. Relaunching a completed
+    job must never repeat cleanup or account removal.
 
-Restoring a snapshot
---------------------
-For normal workflow tests, the USB usually lives outside VM snapshots.
-Debug launchers can run without any saved state. For resume tests, save the
-unit's STATE\<unit>.json with each mid-run snapshot. Restore the matching
-USB record when restoring the VM. For a fresh test from the original first
-screen, archive the old record outside STATE only after restoring that
-snapshot. This also applies if F9 restores the exact same installation ID.
+MONTHLY PASSES
+--------------
+[ ] Test POST_UPDATES.cmd with the ISO build and an already prepared unit.
+    Rehearse options 1 to 4, Y, the integrated completion offer and an
+    entirely disconnected run. Verify a missing Windows baseline and
+    applicable .NET target appear in the same DISM invocation. A later
+    cumulative update still needs its prerequisites installed first.
+    Never run two servicing processes against the same OS at once.
 
-How it works
+[ ] Confirm package progress and the exact exit code. 3010 means a restart
+    is required. Defer with N, check the separate .updates.json receipt
+    and relaunch. No further package may start on that same boot. Approve
+    the restart, verify arrival at the expected Windows and .NET versions,
+    and verify an already current USB package is skipped. Keep the log if
+    a previous target is missing and check option 2 before handoff.
+
+[ ] On a connected test copy, verify a daily Catalog check. Let a new KB
+    prompt expire. Confirm the USB set stays unchanged, the laptop work
+    continues, and another pass the same day avoids a second full lookup.
+    Separately try UPDATE_USB.cmd check and verify. Use an older disposable
+    kit to test accepting a refresh before installing. Check the updated
+    Packages.json, file hashes and the maintenance log.
+
+[ ] Check online option 2, the recommended path and the drivers menu.
+    Skip selection first. Verify previews, feature upgrades, interactive
+    installers and firmware are filtered. Check restart boundaries and
+    partial failures. Hardware offers in a VM reflect the VM only. Use
+    Windows Update and Razer support for real hardware and driver checks.
+
+[ ] Finish all restarts. Disconnect the USB and boot again to a responsive
+    welcome screen without a password. On a separate disposable clone,
+    complete customer setup with a test account under your lab procedure.
+    Test login, devices, OEM software, activation and recovery. Leave
+    customer units at the welcome screen.
+
+RECOVERY AND STANDALONE TESTS
+-----------------------------
+Restore both the snapshot and its saved STATE files. For a new first-screen
+test archive the prior record outside STATE after restoring the initial
+snapshot. Do the same if an F9 restore reuses a unit ID. Never change fields
+to persuade a live job to advance. Do not mix script versions mid-job.
+
+STAGE_1.cmd through STAGE_4.cmd are independent live tests. They ignore
+workflow records and can change or permanently delete data after Y.
+Stage 1 always requests full Setup. Stage 2 enters Audit. Stage 3 has
+no earlier recorded SID and uses the displayed live temporary identity.
+Stage 4 assumes you have independently verified the replacement and can
+remove rollback files. These commands neither save the normal job state
+nor reopen automatically. Never use them to bypass a failed identity test.
+
+At a normal prompt, use RUN_WORKFLOW.cmd manual to leave off the next
+desktop reminder. A reminder that could not run must never block manual
+continuation. Check the PowerShell process and its elevation before
+opening a second window. An unexpected task with the same name belongs
+to the lead for review. Do not delete unrelated tasks or profile folders.
+
+HOW IT WORKS
 ------------
-The Windows PowerShell 5.1 command line for the mounted setup.exe uses
+The mounted setup.exe receives these options on the ISO route
 
   /auto upgrade /quiet /eula accept /dynamicupdate disable /diagnosticprompt enable /noreboot
 
-/NoReboot holds the first restart to record the result. /DiagnosticPrompt
-requests Shift+F10 during Setup. Neither switch guarantees a usable prompt
-on every OEM image. Dynamic Update is disabled, so updates released after
-the ISO was produced are outside this workflow. Windows controls its own
-offline screens and can still stop an unsupported upgrade.
+/NoReboot holds the first restart for the USB checkpoint. Windows controls
+the remaining restarts. /DiagnosticPrompt requests Shift+F10 during Setup.
+No option guarantees a usable prompt on every OEM image. Online maintenance
+is separate from Setup. Later updates belong to the post-update passes.
 
-The two Sysprep calls use the installed Windows copy with /audit /quiet
-/reboot and /oobe /quiet /reboot. Neither uses /generalize. The USB saves
-the expected next screen before either call can reboot. The next launch
-requires a different boot and live evidence of the expected screen.
+Sysprep runs from the installed Windows directory with /audit /quiet /reboot
+or /oobe /quiet /reboot. Neither operation generalizes the machine. The kit
+saves the next screen before the call. Each transition requires a new boot
+and live evidence. Do not run Sysprep from a SYSTEM shell.
 
-Cleanup uses Windows Disk Cleanup /autoclean on the system drive. If needed,
-a temporary unused /sagerun preset selects only Previous Installations and/or
-Temporary Setup Files. The kit records the preset number on the USB, removes
-its settings after use, and retries their removal after an interruption.
-Windows may retain protected or busy files. The kit then stops before marking
-completion. It does not change ACLs recursively, clear event logs, remove
-native diagnostics by hand or erase unrelated OEM or legacy folders.
+Cleanup uses Disk Cleanup /autoclean and, when needed, an unused /sagerun
+preset for Previous Installations or Temporary Setup Files. The preset is
+recorded and its temporary settings removed. A later launch can remove
+leftover settings after interruption. Windows may retain protected or busy
+files. The kit stops before marking completion and leaves diagnostics and
+permissions in place.
 
-Failure evidence
+FAILURE EVIDENCE
 ----------------
-Record the screen, checkpoint, elapsed time and exact hex code. Keep only
-the needed diagnostics under your service team's data-handling rules.
+Record the screen, unit, phase, elapsed time and exact hex code. Protect
+these records under the service team's data-handling rules.
 
-  USB          LOGS\<unit>\<unit>_<timestamp>.log and STATE\<unit>.json
+  USB          LOGS\<unit>\*.log, STATE\<unit>.json and *.updates.json
+  Maintenance  MAINTENANCE\Maintenance.log
   Setup        %SystemDrive%\$WINDOWS.~BT\Sources\Panther\setuperr.log
                %SystemDrive%\$WINDOWS.~BT\Sources\Panther\setupact.log
   Rollback     %SystemDrive%\$WINDOWS.~BT\Sources\Rollback\
-  SetupDiag    %WINDIR%\Logs\SetupDiag\SetupDiagResults.xml (if generated)
+  SetupDiag    %WINDIR%\Logs\SetupDiag\SetupDiagResults.xml if present
   Sysprep      %WINDIR%\System32\Sysprep\Panther\setuperr.log
                %WINDIR%\System32\Sysprep\Panther\setupact.log
+  Servicing    %WINDIR%\Logs\DISM\dism.log and %WINDIR%\Logs\CBS\CBS.log
 
-SetupRunning means the USB has no confirmed staging result. Check whether
-Setup is active and review Panther. A .new checkpoint means a USB write was
-interrupted. Preserve it with the JSON. If the result cannot be proven,
-restore the test snapshot or reset image. Do not guess the next step.
+SetupRunning means staging has no confirmed result. Review Panther first.
+Preserve any .new file with its original. Check a missing package online.
+A busy tool or a deferred restart needs time or a normal restart. A wrong
+identity, repeated sign-in loop or confirmed reseal failure needs the lead.
+Never retry failed Sysprep. Only an unrecoverable bench image should be
+reset and updated normally.
 
-Microsoft references
+MICROSOFT REFERENCES
 --------------------
-Windows releases and servicing
 https://learn.microsoft.com/windows/release-health/windows11-release-information
-
-Setup options, limitations, progress and diagnostics
 https://learn.microsoft.com/windows-hardware/manufacture/desktop/windows-setup-command-line-options
-https://learn.microsoft.com/troubleshoot/windows-client/deployment/windows-10-upgrade-issues-troubleshooting
 https://learn.microsoft.com/windows/deployment/upgrade/setupdiag
-
-Sysprep and Disk Cleanup
+https://learn.microsoft.com/windows/win32/api/oobenotification/nf-oobenotification-oobecomplete
+https://learn.microsoft.com/windows-hardware/manufacture/desktop/boot-windows-to-audit-mode-or-oobe
 https://learn.microsoft.com/windows-hardware/manufacture/desktop/sysprep--system-preparation--overview
 https://learn.microsoft.com/windows-hardware/manufacture/desktop/sysprep-command-line-options
+https://learn.microsoft.com/previous-versions/windows/desktop/usm/win32-userprofile
+https://learn.microsoft.com/powershell/module/microsoft.powershell.localaccounts/remove-localuser
 https://learn.microsoft.com/windows-server/administration/windows-commands/cleanmgr

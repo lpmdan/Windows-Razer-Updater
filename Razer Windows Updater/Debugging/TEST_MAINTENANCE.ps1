@@ -40,7 +40,11 @@ try {
     $file = $script:DailyFile
     Save-ReleaseReport $file $report
     Check ((Read-RecentCheck $file $kit).Changes.Count -eq 2) 'A successful check is reusable for a day'
-    $report.CheckedUtc=[datetime]::UtcNow.AddDays(-1).Ticks
+    $report.CheckedDay=[datetime]::Now.AddDays(-1).ToString('yyyy-MM-dd')
+    Save-ReleaseReport $file $report
+    Check (!(Read-RecentCheck $file $kit)) 'Crossing local midnight triggers another check even minutes later'
+    $report.CheckedDay=[datetime]::Now.ToString('yyyy-MM-dd')
+    $report.CheckedUtc=[datetime]::UtcNow.AddHours(-27).Ticks
     Save-ReleaseReport $file $report
     Check (!(Read-RecentCheck $file $kit)) 'Expired cache forces a new check'
     $report.CheckedUtc=[datetime]::UtcNow.AddHours(1).Ticks
@@ -80,16 +84,26 @@ try {
     function Write-KitField {}
     function Write-KitChoice {}
     function Write-KitRule {}
-    $lab.Responses.Enqueue('')
-    Invoke-BeforeSetup $kit
-    Check ($lab.Calls -eq 1 -and !$lab.Reloaded) 'Enter keeps the kit and continues to normal Setup confirmation'
-    $lab.Responses.Enqueue('3')
-    $lab.Responses.Enqueue('1')
-    Invoke-BeforeSetup $kit
-    Check ($lab.Calls -eq 1 -and !$lab.Reloaded -and !$lab.Responses.Count) 'Details and continue reuse daily status without downloading'
-    $lab.Responses.Enqueue('2')
-    Invoke-BeforeSetup $kit
-    Check ($lab.Reloaded -eq 1) 'Refresh requests a fresh catalog lookup rather than trusting cached file links'
+    function Test-UpdateNetwork { return !$lab.Offline }
+    function Read-RefreshChoice {
+        if (!$lab.Responses.Count) { throw 'Unexpected refresh prompt' }
+        return $lab.Responses.Dequeue()
+    }
+    $lab.Offline = $true
+    Invoke-DailyCheck $kit
+    Check (!$lab.Calls -and !$lab.Reloaded) 'A disconnected bench defers the daily check without a network request'
+    $lab.Offline = $false
+    $lab.Responses.Enqueue($false)
+    Invoke-DailyCheck $kit
+    Check ($lab.Calls -eq 1 -and !$lab.Reloaded) 'Ignored refresh keeps the current kit'
+    Invoke-DailyCheck $kit
+    Check ($lab.Calls -eq 1 -and !$lab.Reloaded -and !$lab.Responses.Count) 'Later prompts are suppressed today'
+    Check ((Read-RecentCheck $file $kit).Prompted) 'The same USB carries the notice between laptops'
+    $fresh = New-ReleaseReport $kit @($win)
+    Save-ReleaseReport $file $fresh
+    $lab.Responses.Enqueue($true)
+    Invoke-DailyCheck $kit
+    Check ($lab.Reloaded -eq 1) 'Refresh performs a fresh Catalog lookup without trusting cached links'
     $null = Get-ReleaseReport $kit $file
     Check ($lab.Calls -eq 2) 'Standalone check bypasses daily status'
     [IO.File]::Delete($file)
@@ -98,7 +112,7 @@ try {
     try { $null=Get-ReleaseReport $kit $file -Quick } catch { $why=$_.Exception.Message }
     Check ($why -eq 'Mock offline' -and ![IO.File]::Exists($file)) 'A failed request cannot suppress the next network check'
     Save-ReleaseReport $file (New-ReleaseReport $kit @())
-    Invoke-BeforeSetup $kit
+    Invoke-DailyCheck $kit
     Check ($lab.Calls -eq 3 -and $lab.Reloaded -eq 1) 'A current kit shows status without a prompt or extra query'
 } finally {
     [IO.File]::Delete($mock)

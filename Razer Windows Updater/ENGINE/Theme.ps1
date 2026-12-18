@@ -77,15 +77,18 @@ function Format-KitMeter {
     $label = $Activity -replace '[\x00-\x1f\x7f]', ' '
     $spin = '|/-\'[$Tick % 4]
     $clock = '{0:hh\:mm\:ss}' -f $Elapsed
-    $size = [math]::Min(20, $Width - 41)
+    $size = [math]::Min(28, $Width - 41)
     $reading = if ($null -eq $Percent) { $Busy } else { '{0,3}%' -f $Percent }
     if ($size -ge 7 -and $label.Length -le 17) {
         if ($null -eq $Percent) {
-            # A tiny snake crosses the track only while Windows has no reading.
-            $path = $size - 5
+            # Keep room to turn around, including in narrow OOBE consoles.
+            $tail = [math]::Min(4,[math]::Floor(($size - 7) / 3))
+            $right = '~' + ('sS' * ($tail + 1)) + ':>'
+            $left = '<:' + ('Ss' * ($tail + 1)) + '~'
+            $path = $size - $right.Length
             $step = $Tick % (2 * $path)
             $offset = $path - [math]::Abs($path - $step)
-            $snake = if ($step -lt $path) { '~sS:>' } else { '<:Ss~' }
+            $snake = if ($step -lt $path) { $right } else { $left }
             $bar = ('.' * $offset) + $snake + ('.' * ($path - $offset))
         } else {
             $done = [int][math]::Floor($size * [math]::Min(100.0, [math]::Max(0.0, [double]$Percent)) / 100)
@@ -108,4 +111,17 @@ function Write-KitMeterLine {
         [Console]::ForegroundColor = [ConsoleColor]::Green
         [Console]::Write([char]13 + $Line)
     } finally { [Console]::ForegroundColor = $previous }
+}
+
+function Read-KitYes {
+    param([string]$Question)
+    $answer = [string](Read-Host "  $Question [y/N]")
+    return ($answer.Trim() -in 'y','yes')
+}
+
+function Write-DriverReminder {
+    Write-KitRule
+    Write-KitHint 'Check Windows Update for hardware drivers and Razer for this model.'
+    Write-Host '  Test Wi-Fi, audio, graphics and input. Review drivers individually.' -ForegroundColor Gray
+    Write-Host '  Finish restarts. Verify a responsive welcome screen before handoff.' -ForegroundColor Gray
 }

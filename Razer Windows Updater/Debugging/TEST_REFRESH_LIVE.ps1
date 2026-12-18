@@ -71,7 +71,7 @@ try {
     $choices = @(Get-CachedOptions $active.Build $active.Baseline.Revision AMD64 $false $active)
     Confirm-Live ($choices[0].KB -eq $active.Cumulative.KB -and $choices[1].KB -eq $active.DotNet.KB) 'Post-upgrade installer reads both new targets'
     $status = Read-RecentCheck $script:DailyFile $active
-    Confirm-Live ($status -and !$status.Changes.Count) 'Next Stage 1 sees the updated daily status'
+    Confirm-Live ($status -and !$status.Changes.Count) 'Next post-update pass sees the updated daily status'
     Write-Host '  6 live refresh checks passed. No packages installed.'
 } finally {
     $script:PackageRoot = $source

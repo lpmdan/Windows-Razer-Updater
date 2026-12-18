@@ -78,7 +78,7 @@ function New-UnitLog {
     Import-FlatKitLogs $base
     $folder = Get-KitLogDirectory $base $Unit
     $suffix = if ($Updates) { '_updates' } else { '' }
-    $title = if ($Updates) { 'Post-upgrade updates' } else { 'Razer USB upgrade v2.1' }
+    $title = if ($Updates) { 'Post-upgrade updates' } else { 'Razer USB upgrade v3.0' }
     do {
         $name = '{0}_{1:yyyyMMdd_HHmmss_fff}{2}.log' -f $Unit, (Get-Date), $suffix
         $path = Join-Path $folder $name

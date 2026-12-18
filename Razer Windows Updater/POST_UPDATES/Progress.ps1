@@ -2,18 +2,29 @@
 # heartbeat even during long pauses when the Windows servicing tool is quiet.
 . "$PSScriptRoot\..\ENGINE\Theme.ps1"
 
+function Add-UpdateLogLine {
+    param([string]$File,[string]$Text)
+    [IO.File]::AppendAllText($File, ('[{0:HH:mm:ss}] {1}' -f (Get-Date),$Text) + [Environment]::NewLine)
+}
+
 function New-UpdateMeter {
     param([string]$Label)
     return @{
         Label=$Label; Percent=$null; Timer=[Diagnostics.Stopwatch]::StartNew()
         LastDraw=-1000; LastLog=-30000; Milestone=-2; Partial=''; Shown=$false
-        LastWidth=0; Disabled=$false
+        LastWidth=0; Disabled=$false; Servicing=$false; ReadingMs=0
     }
 }
 
 function Format-UpdateMeter {
     param($Meter, [int]$Width)
     $tick = [int][math]::Floor($Meter.Timer.ElapsedMilliseconds / 200)
+    # DISM can spend minutes between a completed extraction and its next
+    # progress reading. Do not display a stationary 100% as job completion.
+    if ($Meter.Servicing -and $Meter.Percent -eq 100 -and
+        $Meter.Timer.ElapsedMilliseconds - $Meter.ReadingMs -ge 5000) {
+        return Format-KitMeter $tick $Meter.Timer.Elapsed 'Windows working' $null $Width 'BUSY'
+    }
     Format-KitMeter $tick $Meter.Timer.Elapsed $Meter.Label $Meter.Percent $Width 'BUSY'
 }
 
@@ -53,14 +64,16 @@ function Close-UpdateMeter {
 function Get-VerifiedFileHash {
     param([string]$File, [string]$Label)
     $meter = New-UpdateMeter $Label
-    $sha = [Security.Cryptography.SHA256]::Create()
+    # PowerShell 5.1 defaults to managed SHA-256. CNG uses the native
+    # Windows implementation and hardware acceleration when available.
+    $sha = [Security.Cryptography.SHA256Cng]::new()
     $stream = $null
     try {
-        $stream = [IO.File]::OpenRead($File)
+        $stream = [IO.FileStream]::new($File,'Open','Read','Read',1MB,'SequentialScan')
         if (!$stream.Length) { throw 'Empty update file on USB.' }
         $buffer = New-Object byte[] (4MB)
         while (($read = $stream.Read($buffer,0,$buffer.Length)) -gt 0) {
-            $null = $sha.TransformBlock($buffer,0,$read,$buffer,0)
+            $null = $sha.TransformBlock($buffer,0,$read,$null,0)
             $meter.Percent = [int][math]::Floor(100.0 * $stream.Position / $stream.Length)
             Show-UpdateMeter $meter
         }
@@ -96,9 +109,12 @@ function Add-ServicingText {
                     $Meter.Milestone = -2
                 }
                 $Meter.Percent = $value
+                $Meter.ReadingMs = $Meter.Timer.ElapsedMilliseconds
                 Show-UpdateMeter $Meter
             }
         } else {
+            # OS hotpatch probes can emit dozens of lines per package.
+            if ($line -match '^HOTPATCHUTIL ' -and $line -notmatch '(error|fail|0x[89A-F])') { continue }
             Write-UpdateLog "DISM  $line"
             if ($line -match '^(Processing|Adding package|Installing|Applying|Expanding)') {
                 $Meter.Label = if ($line -match 'Expand') { 'Unpacking' } else { 'Installing' }
@@ -119,6 +135,7 @@ function Invoke-ServicingProcess {
     $process.StartInfo.RedirectStandardOutput = $true
     $process.StartInfo.RedirectStandardError = $true
     $meter = New-UpdateMeter 'Preparing'
+    $meter.Servicing = $true
     $finished = $false
     try {
         if (!$process.Start()) { throw 'Windows could not start the update installer.' }

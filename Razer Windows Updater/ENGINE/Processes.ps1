@@ -104,7 +104,19 @@ function Close-SetupMedia {
 function Start-FirstRestart {
     Write-Note 'Staging succeeded. Restarting now. Leave the power and USB connected.' Green
     & "$env:SystemRoot\System32\shutdown.exe" /r /t 0
-    if ($LASTEXITCODE -ne 0) { throw 'Setup is staged. Restart manually once to continue. Do not relaunch Setup.' }
+    if ($LASTEXITCODE -ne 0) { throw 'The job is staged. Restart Windows manually, then reopen RUN_WORKFLOW.cmd at the next screen.' }
+}
+
+function Assert-ResealReady {
+    param($Context)
+    if ($Context.TokenSid -eq 'S-1-5-18') {
+        throw 'Use Run as administrator on the interactive desktop for Sysprep. Do not run it under SYSTEM.'
+    }
+    if (Test-RestartNeeded) { throw 'Windows servicing has a pending restart. Resolve it before resealing. Keep the old account.' }
+    if (!(Test-Path -LiteralPath "$env:SystemRoot\System32\Sysprep\sysprep.exe" -PathType Leaf)) {
+        throw 'The installed Sysprep tool is missing. No account changes made.'
+    }
+    Assert-Idle
 }
 
 function Invoke-Reseal {

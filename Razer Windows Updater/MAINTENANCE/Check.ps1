@@ -62,6 +62,8 @@ function New-ReleaseReport {
     $updates = @($Offers | Where-Object { Test-NewRelease $_ $Current })
     return [pscustomobject]@{
         CheckedUtc=[DateTime]::UtcNow.Ticks
+        CheckedDay=[DateTime]::Now.ToString('yyyy-MM-dd',[cultureinfo]::InvariantCulture)
+        Prompted=$false
         Windows=$Current.Cumulative.KB; Framework=$Current.DotNet.KB
         Changes=$updates
     }
@@ -75,7 +77,9 @@ function Read-RecentCheck {
         if ([IO.FileInfo]::new($Path).Length -gt 64KB) { return }
         $report = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -ErrorAction Stop
         $age = [DateTime]::UtcNow.Ticks - [long]$report.CheckedUtc
-        if ($age -lt 0 -or $age -ge [TimeSpan]::FromDays(1).Ticks -or
+        if ($age -lt 0 -or $age -ge [TimeSpan]::FromHours(26).Ticks -or
+            $report.CheckedDay -ne [datetime]::Now.ToString('yyyy-MM-dd',[cultureinfo]::InvariantCulture) -or
+            $report.Prompted -isnot [bool] -or $report.Changes -isnot [array] -or
             $report.Windows -ne $Current.Cumulative.KB -or $report.Framework -ne $Current.DotNet.KB) { return }
         foreach ($change in $report.Changes) {
             if (!(Test-NewRelease $change $Current) -or $change.Date -notmatch '^\d{4}-\d\d-\d\d$' -or
@@ -102,7 +106,7 @@ function Get-ReleaseReport {
             return $snapshot
         }
     }
-    $budget = if ($Quick) { 4 } else { 20 }
+    $budget = if ($Quick) { 6 } else { 20 }
     $offers = @(Get-LiveReleases -TimeoutSec $budget)
     $report = New-ReleaseReport $Current $offers
     Write-UpdateLog "Catalog Windows $($offers[0].KB), .NET $($offers[1].KB). New packages: $($report.Changes.Count)."

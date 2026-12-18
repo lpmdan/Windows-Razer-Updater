@@ -1,12 +1,21 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([switch]$Verify, [switch]$Demo)
+param([switch]$Verify,[switch]$Demo,[switch]$Status,[switch]$FromWorkflow,[string]$ExpectedUnit)
 
 $ErrorActionPreference = 'Stop'
 $script:UpdateLog = $null
 $script:KitRoot = Split-Path -Parent $PSScriptRoot
+$script:Root = $script:KitRoot
+$script:Stage = 0
 . "$PSScriptRoot\Progress.ps1"
+. "$PSScriptRoot\Platform.ps1"
+. "$PSScriptRoot\Session.ps1"
+. "$script:Root\ENGINE\KitLogs.ps1"
+. "$script:Root\ENGINE\Checkpoint.ps1"
+. "$script:Root\ENGINE\Windows.ps1"
+$script:Run = New-UpdateRun
 . "$PSScriptRoot\Cache.ps1"
+. "$PSScriptRoot\Status.ps1"
 . "$PSScriptRoot\Online.ps1"
 
 function Write-UpdateMessage {
@@ -19,7 +28,7 @@ function Write-UpdateLog {
     param([string]$Text)
     if ($script:UpdateLog) {
         try {
-            [IO.File]::AppendAllText($script:UpdateLog, ('[{0:HH:mm:ss}] {1}' -f (Get-Date),$Text) + [Environment]::NewLine)
+            Add-UpdateLogLine $script:UpdateLog $Text
         } catch {
             $script:UpdateLog = $null
             Write-Host '  USB log unavailable. Keep this console open.' -ForegroundColor Yellow
@@ -27,101 +36,137 @@ function Write-UpdateLog {
     }
 }
 
+function Write-Note { param([string]$Text,[ConsoleColor]$Color='Gray') Write-UpdateMessage $Text $Color }
+function Write-Trace { param([string]$Text) Write-UpdateLog $Text }
+
+function Write-UpdateIssue {
+    param([string]$Text)
+    $script:Run.Failed = $true
+    Write-UpdateMessage $Text Yellow
+}
+
 function Confirm-UpdateInstall {
     param([string]$Label)
-    Write-UpdateMessage "Install $Label and accept the applicable license terms?" Yellow
-    return (([string](Read-Host '  Type INSTALL to proceed or press Enter to cancel')).Trim() -ieq 'INSTALL')
+    return Read-KitYes "Install $Label and accept the applicable terms?"
 }
 
-function Test-RestartNeeded {
-    return ((Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
-        (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+function Invoke-DailyRefresh {
+    try { & "$script:KitRoot\MAINTENANCE\Update-Usb.ps1" -Mode Daily }
+    catch { Write-UpdateMessage "Daily check unavailable. Using existing USB files. $($_.Exception.Message)" Yellow }
 }
 
-function Show-RestartInstructions {
-    param([string]$NextStep)
-    Write-UpdateMessage 'RESTART NEEDED   Leave the USB and power connected.' Yellow
-    Write-UpdateMessage 'Close this tool. At the command prompt, run shutdown /r /t 0'
-    Write-UpdateMessage "Back at the welcome screen, press Shift+F10. $NextStep" Cyan
-}
-
-function Test-UpdateBusy {
-    return [bool](Get-Process -Name SetupHost,SetupPrep,SetupPlatform,Sysprep,cleanmgr,dism -ErrorAction SilentlyContinue)
-}
-
-function Assert-UpdateIdle {
-    if (Test-UpdateBusy) {
-        throw 'Windows Setup, Sysprep or servicing is active. Finish the workflow first.'
+function Invoke-RecommendedPass {
+    param($Os,$Inventory)
+    $local = !$script:Run.Blocked -and $Inventory -and (Test-MonthlyPlatform $Os $Inventory)
+    $win = if ($local) { Get-WindowsTarget $Os $Inventory }
+    $connected = Test-UpdateNetwork
+    if ($connected) {
+        # The USB already contains the large OS payloads. Avoid downloading
+        # them a second time and avoid repeating the same early scan per boot.
+        if (!$win -or $script:Run.Companions -ne (Get-Date).ToString('yyyy-MM-dd')) {
+            try { Invoke-OnlineUpdates -Recommended -Companions:([bool]$win) }
+            catch {
+                Write-UpdateIssue "Online pass incomplete. $($_.Exception.Message)"
+                Write-UpdateLog $_.ScriptStackTrace
+            }
+        }
+    } else { Write-UpdateMessage 'Offline. Connect later and choose 2 to check Windows Update.' Yellow }
+    if ($script:Run.Reboot -or (Test-RestartNeeded)) { return }
+    if ($local) {
+        Invoke-CachedUpdates (Get-UpdateOs) -Inventory $Inventory
+    } elseif (!$connected) { Write-UpdateIssue 'No suitable local batch. Connect to Windows Update or check this USB.' }
+    elseif ($script:Run.Blocked) {
+        Write-UpdateIssue 'Verify the previously missing fix before handoff. See the unit log.'
     }
-    if (Test-RestartNeeded) {
-        Show-RestartInstructions 'Run POST_UPDATES.cmd again.'
-        throw 'Finish the pending restart before installing another update.'
-    }
 }
 
-function Get-UpdateOs {
-    $v = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-    [pscustomobject]@{ Build=[int]$v.CurrentBuildNumber; Revision=[int]$v.UBR; Architecture=$env:PROCESSOR_ARCHITECTURE }
-}
-
-function Get-UpdateAdvice {
+function Show-UpdateMenu {
     param($Os)
-    if (Test-UpdateBusy) {
-        return 'Windows is still working. Wait for it to finish before continuing.'
-    }
-    if (Test-RestartNeeded) { return 'Restart first. Exit this tool and run shutdown /r /t 0 at the prompt. Reopen this tool after restart.' }
-    try { $windows = Get-CachedOptions $Os.Build $Os.Revision $Os.Architecture $true }
-    catch { return 'USB package list unavailable. Choose 2 to check online.' }
-    switch ($windows.Folder) {
-        'Baseline'   { return 'Choose 1 to prepare Windows for the main update.' }
-        'Cumulative' { return 'Choose 1 to install the main Windows update.' }
-    }
-    return 'Choose 2 to check online for anything still missing.'
+    Write-KitField 'This laptop' "Windows $($Os.Release)   /   $($Os.Build).$($Os.Revision)"
+    try {
+        $inventory = Get-KitInventory $PSScriptRoot
+        Write-KitField 'USB packages' "$($inventory.Cumulative.KB)   /   .NET $($inventory.DotNet.KB)"
+        $next = Get-WindowsTarget $Os $inventory
+        if ($next) { Write-KitField 'Next Windows fix' "$($next.KB)   /   $($next.Label)" Green }
+    } catch { Write-KitField 'USB packages' 'Check the kit with UPDATE_USB.cmd' Yellow }
+    Write-KitRule
+    Write-KitChoice 'Y' 'Recommended' 'USB fixes and eligible online software'
+    Write-KitChoice '1' 'USB only' 'Windows and .NET, grouped when possible'
+    Write-KitChoice '2' 'Review online' 'Software scan and selection'
+    Write-KitChoice '3' 'Hardware drivers' 'Select individual devices only'
+    Write-KitChoice '4' '.NET only' 'Use the verified USB rollup'
+    Write-KitRule
+    Write-KitHint 'Y accepts applicable update terms. Restarts require a separate Y.'
+    Write-UpdateMessage 'The first check today may offer a slower USB refresh. Ignore to skip.'
+    return ([string](Read-Host '  Run recommended updates? [y/N] or choose 1-4')).Trim()
 }
 
 function Invoke-UpdateMenu {
-    Show-KitHeader 'LAPTOP UPDATES' 'AFTER STAGE 4'
+    Show-KitHeader 'LAPTOP UPDATES' 'WINDOWS 11'
     if ($Demo) { Show-UpdateDemo; return }
+    if ($Status) { Show-ServicingStatus; Write-UpdateMessage 'Read-only status. No changes made.' Cyan; return }
     if ($Verify) {
-        foreach ($folder in 'Baseline','Cumulative','DotNet') { $null = Test-PackageSet $PSScriptRoot $folder }
+        foreach ($folder in 'Baseline','Cumulative','DotNet') { $path = Test-PackageSet $PSScriptRoot $folder }
+        Write-KitField '.NET package' ([string](Get-DotNetTargetVersion $path))
+        foreach ($kind in 'Stack','Enablement') { $null = Test-PlatformFile $kind }
         Write-UpdateMessage 'All USB update files verified. Nothing installed.' Green
         return
     }
+    if (Get-RecoveryOobeFlag) { Assert-NoRecoveryOobe (Get-WindowsContext) }
+    $script:Run = New-UpdateRun
     $os = Get-UpdateOs
-    Write-KitField 'This laptop' "Windows $($os.Build).$($os.Revision)"
+    $pending = Test-RestartNeeded
+    if ($pending) {
+        Write-KitField 'This laptop' "Windows $($os.Release)   /   $($os.Build).$($os.Revision)"
+        Write-UpdateMessage 'Finish the pending Windows restart before selecting more fixes.' Yellow
+        $choice = 'Restart'
+    } elseif ($FromWorkflow) { $choice = 'Y' }
+    else { $choice = Show-UpdateMenu $os }
+    if (!$pending -and $choice -notin 'y','yes','1','2','3','4') {
+        Write-UpdateMessage 'Skipped. Reopen POST_UPDATES.cmd to continue later.'
+        Write-DriverReminder
+        return
+    }
+    $ctx = Get-PostContext
+    $script:UpdateLog = New-UnitLog $script:Root $ctx.Unit -Updates
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Write-UpdateLog "Unit $($ctx.Unit)   Windows $($os.Build).$($os.Revision)   $($os.Architecture)   Option $choice"
+    Read-UpdateReceipt $ctx
+    if ($pending) { $script:Run.Reboot = $true }
     try {
-        $inventory = Get-KitInventory $PSScriptRoot
-        Write-KitField 'Updates on USB' "Windows $($inventory.Cumulative.Date)   /   .NET $($inventory.DotNet.Date)"
-    } catch { Write-KitField 'Updates on USB' 'Check the kit with UPDATE_USB.cmd' Yellow }
-    Write-KitRule
-    Write-KitChoice '1' 'Windows from USB' 'Automatically pick the next fix'
-    Write-KitChoice '2' 'Check online' 'Find remaining Windows and .NET fixes'
-    Write-KitChoice '3' 'Device drivers' 'For a device that needs attention'
-    Write-KitChoice '4' 'Offline .NET fixes' 'Use when the laptop has no network'
-    Write-KitRule
-    Write-KitHint (Get-UpdateAdvice $os)
-    Write-UpdateMessage 'No automatic restart. Nothing installs until you type INSTALL.'
-    $choice = Read-Host '  Choose 1-4 or press Enter to skip'
-    if ($choice -notin '1','2','3','4') { Write-UpdateMessage 'Skipped. No changes made.'; return }
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    if (![Environment]::Is64BitProcess -or !$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Run POST_UPDATES.cmd from Shift+F10 at OOBE or as administrator.'
+        if (Test-UpdateBusy) { throw 'Setup or another servicing tool is active. Wait for it to finish.' }
+        if (!$script:Run.Reboot -and !(Test-RestartNeeded)) {
+            Invoke-DailyRefresh
+            $inventory = $null
+            try { $inventory = Get-KitInventory $PSScriptRoot }
+            catch { Write-UpdateMessage "USB list unavailable. $($_.Exception.Message)" Yellow }
+            Assert-UpdateIdle
+            $os = Get-UpdateOs
+            switch ($choice) {
+                '1' {
+                    if ($script:Run.Blocked) { throw 'Check the earlier incomplete update with option 2 first.' }
+                    if (Confirm-UpdateInstall 'applicable Windows and .NET USB packages') { Invoke-CachedUpdates $os -Inventory $inventory }
+                }
+                '2' { Invoke-OnlineUpdates }
+                '3' { Invoke-OnlineUpdates -Drivers }
+                '4' {
+                    if ($script:Run.Blocked) { throw 'Check the earlier incomplete update with option 2 first.' }
+                    if (Confirm-UpdateInstall 'the applicable .NET USB package') { Invoke-CachedUpdates $os -DotNet -Inventory $inventory }
+                }
+                default { Invoke-RecommendedPass $os $inventory }
+            }
+        }
+    } catch {
+        Write-UpdateIssue $_.Exception.Message
+        Write-UpdateLog $_.ScriptStackTrace
     }
-    # Only the logging helper is shared. Do not load or change workflow state.
-    . "$script:KitRoot\ENGINE\KitLogs.ps1"
-    $admin = Get-LocalUser | Where-Object { $_.SID.Value -match '-500$' }
-    if (!$admin) { throw 'Cannot identify this unit for logging.' }
-    $unit = Get-UnitKey $admin.SID.AccountDomainSid.Value (Get-CimInstance Win32_ComputerSystemProduct).UUID
-    $script:UpdateLog = New-UnitLog $script:KitRoot $unit -Updates
-    $os = Get-UpdateOs
-    Write-UpdateLog "Unit $unit   Windows $($os.Build).$($os.Revision)   $($os.Architecture)   Option $choice"
-    switch ($choice) {
-        '1' { Invoke-CachedUpdates $os }
-        '2' { Invoke-OnlineUpdates }
-        '3' { Invoke-OnlineUpdates -Drivers }
-        '4' { Invoke-CachedUpdates $os -DotNet }
-    }
+    if (!$pending) { Write-UpdateMessage ('Pass time   {0:hh\:mm\:ss}' -f $timer.Elapsed) }
+    if ($script:Run.Failed) { Write-UpdateMessage 'Some work remains. Keep the log and use option 2 to retry online.' Yellow }
+    Write-DriverReminder
+    if ($script:Run.Reboot -or (Test-RestartNeeded)) { Show-RestartInstructions $ctx }
+    elseif (!$script:Run.FullScan) {
+        Write-UpdateMessage 'Reopen POST_UPDATES.cmd and choose 2 for a final online check.' Cyan
+    } elseif (!$script:Run.Failed) { Write-UpdateMessage 'Scan finished. Leave the laptop on the first Windows welcome screen.' Green }
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
@@ -129,13 +174,14 @@ $rc = 0
 $owned = $false
 $lock = $null
 try {
-    if (!$Demo) {
+    if (!$Demo -and !$Status) {
         # Share only the live operation lock with the USB launcher.
         $lock = [Threading.Mutex]::new($false,'Global\RazerUsbWindowsUpgrade')
         try { $owned = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
         if (!$owned) { throw 'Close the running upgrade or update console first.' }
     }
     Invoke-UpdateMenu
+    if ($script:Run.Failed) { $rc = 1 }
 } catch {
     $rc = 1
     Write-UpdateMessage ("STOP   " + $_.Exception.Message) Red
