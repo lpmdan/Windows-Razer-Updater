@@ -1,0 +1,30 @@
+Razer USB upgrade v2.1 | 2026-12-17T03:52:01
+[03:52:02] UNIT   7B257B982616868E    26H2  26300.9457  Core    848.2 GB free
+[03:52:02] STATE  Oobe    OOBE False    Audit False    Elevated True
+[03:52:02] SHELL  defaultuser0    Windows.old True
+[03:52:02] AuditBoot=0 AuditInProgress= OOBEInProgress=0 SystemSetup=0 IMAGE_STATE_COMPLETE 
+[03:52:02] 04 / 04   Final OOBE  /  cleanup
+[03:52:02] NEXT   Leave the unit on OOBE for the customer.
+[03:52:02] A replacement defaultuser0 exists. Windows owns this new account.
+[03:52:02] Stage 3 was recorded and the account changed, but Windows reports OOBE off.
+[03:52:08] Technician confirmed final OOBE for this launch.
+[03:52:08] Verify the welcome screen is working. This removes Windows.old,
+[03:52:08] including prior files and the option to roll back Windows.
+[03:52:13] Cleaning Windows.old on C:
+[03:52:13] Launch C:\WINDOWS\System32\cleanmgr.exe /d C: /autoclean
+[03:52:13] Disk Cleanup | 00:00:00 | Windows progress=''
+[03:52:19] Disk Cleanup returned 0x00000000 after 00:00:06
+[03:52:19] Saved checkpoint: Oobe
+[03:52:19] Disk Cleanup preset 9999  /  Previous Installations
+[03:52:19] Launch C:\WINDOWS\System32\cleanmgr.exe /sagerun:9999
+[03:52:20] Disk Cleanup | 00:00:00 | Windows progress=''
+[03:53:21] Disk Cleanup | 00:01:02 | Windows progress=''
+[03:54:23] Disk Cleanup | 00:02:04 | Windows progress=''
+[03:55:25] Disk Cleanup | 00:03:05 | Windows progress=''
+[03:56:27] Disk Cleanup | 00:04:07 | Windows progress=''
+[03:57:29] Disk Cleanup | 00:05:09 | Windows progress=''
+[03:57:33] Disk Cleanup returned 0x00000000 after 00:05:13
+[03:57:33] Saved checkpoint: Oobe
+[03:57:33] Verified Windows.old and Setup staging folders are gone.
+[03:57:33] Saved checkpoint: Complete
+[03:57:33] COMPLETE   Leave the laptop at the Windows welcome screen.

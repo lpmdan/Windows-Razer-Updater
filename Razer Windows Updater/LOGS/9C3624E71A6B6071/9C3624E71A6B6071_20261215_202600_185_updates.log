@@ -1,0 +1,84 @@
+Post-upgrade updates | 2026-12-15T20:26:00
+[20:26:00] Unit 9C3624E71A6B6071   Windows 26300.9550   AMD64   Option 1
+[20:26:00] WINDOWS   Step 2 of 2   /   Install the main Windows fixes
+[20:26:00] After this step, check online for any newer fixes.
+[20:26:00] Selected KB5143899 / Cumulative on 26300.9550
+[20:26:00] Install Main Windows update and accept the applicable license terms?
+[20:26:13] Checking the files on the USB. Keep power and USB connected.
+[20:26:13] Checking Cumulative / KB5143899 against the Microsoft Catalog SHA-256.
+[20:26:13] USB file 1 of 2 | 0% | elapsed 00:00:00
+[20:26:17] USB file 1 of 2 | 10% | elapsed 00:00:03
+[20:26:20] USB file 1 of 2 | 20% | elapsed 00:00:06
+[20:26:23] USB file 1 of 2 | 30% | elapsed 00:00:10
+[20:26:27] USB file 1 of 2 | 40% | elapsed 00:00:13
+[20:26:30] USB file 1 of 2 | 50% | elapsed 00:00:16
+[20:26:33] USB file 1 of 2 | 60% | elapsed 00:00:20
+[20:26:36] USB file 1 of 2 | 70% | elapsed 00:00:23
+[20:26:40] USB file 1 of 2 | 80% | elapsed 00:00:26
+[20:26:43] USB file 1 of 2 | 90% | elapsed 00:00:29
+[20:26:46] USB file 1 of 2 | 100% | elapsed 00:00:32
+[20:26:46] Verified KB5143899
+[20:26:46] Checking Cumulative / KB5043080 against the Microsoft Catalog SHA-256.
+[20:26:46] USB file 2 of 2 | 0% | elapsed 00:00:00
+[20:26:46] USB file 2 of 2 | 10% | elapsed 00:00:00
+[20:26:47] USB file 2 of 2 | 20% | elapsed 00:00:00
+[20:26:47] USB file 2 of 2 | 30% | elapsed 00:00:01
+[20:26:48] USB file 2 of 2 | 40% | elapsed 00:00:01
+[20:26:48] USB file 2 of 2 | 50% | elapsed 00:00:01
+[20:26:48] USB file 2 of 2 | 60% | elapsed 00:00:02
+[20:26:49] USB file 2 of 2 | 70% | elapsed 00:00:02
+[20:26:49] USB file 2 of 2 | 80% | elapsed 00:00:02
+[20:26:49] USB file 2 of 2 | 90% | elapsed 00:00:03
+[20:26:50] USB file 2 of 2 | 100% | elapsed 00:00:03
+[20:26:50] Verified KB5043080
+[20:26:50] Installing. The percentage is for the current task and can pause or start over.
+[20:26:50] Starting DISM for KB5143899
+[20:26:50] Installer process 6600 started.
+[20:26:50] DISM  Deployment Image Servicing and Management tool
+[20:26:50] DISM  Version: 10.0.26100.9549
+[20:26:50] Preparing | working | elapsed 00:00:00
+[20:26:50] DISM  Image Version: 10.0.26300.9550
+[20:27:06] DISM  Processing 1 of 1 - Expand
+[20:27:06] Unpacking | working | elapsed 00:00:16
+[20:27:21] Unpacking | 1% | elapsed 00:00:31
+[20:27:27] Unpacking | 10% | elapsed 00:00:36
+[20:27:27] Unpacking | 20% | elapsed 00:00:36
+[20:27:54] Unpacking | 55% | elapsed 00:01:04
+[20:28:24] Unpacking | 55% | elapsed 00:01:34
+[20:28:27] Unpacking | 65% | elapsed 00:01:37
+[20:28:28] Unpacking | 100% | elapsed 00:01:37
+[20:28:58] Unpacking | 100% | elapsed 00:02:07
+[20:29:28] Unpacking | 100% | elapsed 00:02:38
+[20:29:58] Unpacking | 100% | elapsed 00:03:08
+[20:30:28] Unpacking | 100% | elapsed 00:03:38
+[20:30:58] Unpacking | 100% | elapsed 00:04:08
+[20:31:28] Unpacking | 100% | elapsed 00:04:38
+[20:31:58] Unpacking | 100% | elapsed 00:05:08
+[20:32:28] Unpacking | 100% | elapsed 00:05:38
+[20:32:38] Installing | 72% | elapsed 00:05:47
+[20:33:08] Installing | 72% | elapsed 00:06:17
+[20:33:38] Installing | 72% | elapsed 00:06:48
+[20:34:08] Installing | 72% | elapsed 00:07:18
+[20:34:21] Installing | 100% | elapsed 00:07:31
+[20:34:30] DISM  The operation completed successfully.
+[20:34:30] DISM  HOTPATCHUTIL 35 GetSystemReadyForHotPatchStatus --> GetSystemReadyForHotPatchStatus called
+[20:34:30] DISM  HOTPATCHUTIL 952 IsProcessElevated --> Checking process elevation status
+[20:34:30] DISM  HOTPATCHUTIL 961 IsProcessElevated --> Process elevation status: Elevated
+[20:34:30] DISM  HOTPATCHUTIL 559 CheckSystemCompatibilityForHotpatch --> Secure Kernel state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 571 CheckSystemCompatibilityForHotpatch --> Hotpatch buffer state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 584 CheckSystemCompatibilityForHotpatch --> VBS RegKey state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 596 CheckSystemCompatibilityForHotpatch --> Table size state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 60 GetSystemReadyForHotPatchStatus --> GetSystemReadyForHotPatchStatus returning: 0x0, status: 2
+[20:34:30] DISM  HOTPATCHUTIL 107 GetSystemConfiguredForHotPatchStatus --> GetSystemConfiguredForHotPatchStatus called
+[20:34:30] DISM  HOTPATCHUTIL 952 IsProcessElevated --> Checking process elevation status
+[20:34:30] DISM  HOTPATCHUTIL 961 IsProcessElevated --> Process elevation status: Elevated
+[20:34:30] DISM  HOTPATCHUTIL 559 CheckSystemCompatibilityForHotpatch --> Secure Kernel state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 571 CheckSystemCompatibilityForHotpatch --> Hotpatch buffer state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 584 CheckSystemCompatibilityForHotpatch --> VBS RegKey state captured 0
+[20:34:30] DISM  HOTPATCHUTIL 596 CheckSystemCompatibilityForHotpatch --> Table size state captured 1
+[20:34:30] DISM  HOTPATCHUTIL 135 GetSystemConfiguredForHotPatchStatus --> GetSystemConfiguredForHotPatchStatus returning: 0x0, status: 2
+[20:34:30] Installer exited 0x00000BC2 after 00:07:40
+[20:34:30] KB5143899 DISM exit 0x00000BC2
+[20:34:30] RESTART NEEDED   Leave the USB and power connected.
+[20:34:30] Close this tool. At the command prompt, run shutdown /r /t 0
+[20:34:30] Back at the welcome screen, press Shift+F10. Run POST_UPDATES.cmd and choose 2 to check online.

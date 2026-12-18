@@ -1,0 +1,63 @@
+{
+  "Format": 1,
+  "Build": 26300,
+  "Baseline": {
+    "Directory": "Baseline",
+    "KB": "KB5124010",
+    "Date": "2026-09-29",
+    "Revision": 9550,
+    "Files": [
+      {
+        "KB": "KB5124010",
+        "File": "windows11.0-kb5124010-x64_95a6272121df38221bfafc90b50baa8ec3e5294e.msu",
+        "SHA256": "2BB0E126CCEDE1FB770BE74B2D8783AC2F941B4EFC7A388FA4A21F7EF699426A",
+        "Url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/518df5fb-59fb-43d7-a44f-990e150b948a/public/windows11.0-kb5124010-x64_95a6272121df38221bfafc90b50baa8ec3e5294e.msu",
+        "SizeBytes": 4689703377
+      },
+      {
+        "KB": "KB5043080",
+        "File": "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+        "SHA256": "819632610A101AF11C72907FB13FF05B5FB4222C0E263EE9A03BCC1D1D5F26A4",
+        "Url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d8b7f92b-bd35-4b4c-96e5-46ce984b31e0/public/windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+        "SizeBytes": 533761740
+      }
+    ]
+  },
+  "Cumulative": {
+    "Directory": "Cumulative",
+    "KB": "KB5143899",
+    "Date": "2026-12-11",
+    "Revision": 10253,
+    "Files": [
+      {
+        "KB": "KB5143899",
+        "File": "windows11.0-kb5143899-x64_d866c29a70d6675bcaee067dc5e21d20e05c889e.msu",
+        "SHA256": "9E2EA74F98FF9C26788D9CF313F7F1666EBAA59B3410B0BAF5F7BFA2031B12FF",
+        "Url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/da67900d-d3c9-4a66-8b3d-bc279dfed2ac/public/windows11.0-kb5143899-x64_d866c29a70d6675bcaee067dc5e21d20e05c889e.msu",
+        "SizeBytes": 4769295620
+      },
+      {
+        "KB": "KB5043080",
+        "File": "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+        "SHA256": "819632610A101AF11C72907FB13FF05B5FB4222C0E263EE9A03BCC1D1D5F26A4",
+        "Url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d8b7f92b-bd35-4b4c-96e5-46ce984b31e0/public/windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+        "SizeBytes": 533761740
+      }
+    ]
+  },
+  "DotNet": {
+    "Directory": "DotNet",
+    "KB": "KB5137299",
+    "Date": "2026-12-08",
+    "Revision": null,
+    "Files": [
+      {
+        "KB": "KB5137299",
+        "File": "windows11.0-kb5137299-x64-ndp481_39076c826f79cf5f914c7765254f17ee244de294.msu",
+        "SHA256": "CE24BA9600F2CBE80ECFB77F62B7ACE19F65B5FA4AFC8C0B93C26909716FB111",
+        "Url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/51f1bd05-8077-4c13-910d-ec8425783132/public/windows11.0-kb5137299-x64-ndp481_39076c826f79cf5f914c7765254f17ee244de294.msu",
+        "SizeBytes": 106604901
+      }
+    ]
+  }
+}

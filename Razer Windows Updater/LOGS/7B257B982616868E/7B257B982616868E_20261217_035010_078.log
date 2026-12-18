@@ -1,0 +1,11 @@
+Razer USB upgrade v2.1 | 2026-12-17T03:50:10
+[03:50:10] UNIT   7B257B982616868E    26H2  26300.9457  Core    852.3 GB free
+[03:50:10] STATE  Audit    OOBE True    Audit True    Elevated True
+[03:50:10] SHELL  built-in Administrator    Windows.old True
+[03:50:10] AuditBoot=8 AuditInProgress= OOBEInProgress=1 SystemSetup=0 IMAGE_STATE_SPECIALIZE_RESEAL_TO_AUDIT 
+[03:50:10] STOP   Sysprep is open. In Audit Mode, cancel its idle welcome dialog. Let any active operation finish.
+[03:50:10] at Assert-Idle, E:\Razer Windows Updater\ENGINE\Windows.ps1: line 75
+at Assert-Screen, E:\Razer Windows Updater\ENGINE\Windows.ps1: line 83
+at Invoke-Checkpoint, E:\Razer Windows Updater\ENGINE\Razer-4StepWorkflow.ps1: line 84
+at Invoke-Runner, E:\Razer Windows Updater\ENGINE\Razer-4StepWorkflow.ps1: line 161
+at <ScriptBlock>, E:\Razer Windows Updater\ENGINE\Razer-4StepWorkflow.ps1: line 183

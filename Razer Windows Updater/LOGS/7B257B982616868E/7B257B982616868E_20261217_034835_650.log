@@ -1,0 +1,13 @@
+Razer USB upgrade v2.1 | 2026-12-17T03:48:35
+[03:48:35] UNIT   7B257B982616868E    26H2  26300.9457  Core    847 GB free
+[03:48:35] STATE  Desktop    OOBE False    Audit False    Elevated True
+[03:48:35] SHELL  defaultuser0    Windows.old True
+[03:48:35] AuditBoot= AuditInProgress= OOBEInProgress=0 SystemSetup=0 IMAGE_STATE_COMPLETE 
+[03:48:35] 02 / 04   Enter Audit Mode
+[03:48:35] NEXT   On the Administrator desktop, cancel the Sysprep dialog.
+[03:48:35] Confirm Setup finished and this is the defaultuser0 desktop.
+[03:48:35] Do not restart back to OOBE yet.
+[03:48:41] Saved checkpoint: Audit
+[03:48:41] Starting Sysprep /audit. Windows will restart.
+[03:48:41] Launch C:\WINDOWS\System32\Sysprep\sysprep.exe /audit /quiet /reboot
+[03:48:41] Sysprep | 00:00:00 | Windows progress=''

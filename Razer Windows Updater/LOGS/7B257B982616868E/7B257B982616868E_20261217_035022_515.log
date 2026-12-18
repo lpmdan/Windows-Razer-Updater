@@ -1,0 +1,19 @@
+Razer USB upgrade v2.1 | 2026-12-17T03:50:22
+[03:50:22] UNIT   7B257B982616868E    26H2  26300.9457  Core    852.3 GB free
+[03:50:22] STATE  Audit    OOBE True    Audit True    Elevated True
+[03:50:22] SHELL  built-in Administrator    Windows.old True
+[03:50:22] AuditBoot=8 AuditInProgress= OOBEInProgress=1 SystemSetup=0 IMAGE_STATE_SPECIALIZE_RESEAL_TO_AUDIT 
+[03:50:22] 03 / 04   Remove the old defaultuser0
+[03:50:22] NEXT   Wait for the first OOBE screen, then press Shift+F10.
+[03:50:22] This removes the old account and its unloaded profile.
+[03:50:22] Windows will restart directly into OOBE.
+[03:50:30] Saved checkpoint: Audit
+[03:50:30] Removing the old, unloaded defaultuser0 profile via Windows...
+[03:50:32] Removing the recorded local defaultuser0 account...
+[03:50:32] Verified the old account and profile registration are gone.
+[03:50:32] Removed SID S-1-5-21-927658806-1521445298-116072052-1001
+[03:50:32] Saved checkpoint: Oobe
+[03:50:32] Final handoff {"Schema":2,"Unit":"7B257B982616868E","Phase":"Oobe","Boot":63933104951,"OldSid":"S-1-5-21-927658806-1521445298-116072052-1001","ProfileName":"defaultuser0.LAPTOP-HCKR8FLM","Removed":true,"Preset":0,"Updated":"2026-12-17T11:50:32.6651462Z"}
+[03:50:32] Starting Sysprep /oobe. Windows will restart.
+[03:50:32] Launch C:\WINDOWS\System32\Sysprep\sysprep.exe /oobe /quiet /reboot
+[03:50:32] Sysprep | 00:00:00 | Windows progress=''

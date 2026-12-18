@@ -1,0 +1,7 @@
+Post-upgrade updates | 2026-12-15T20:36:31
+[20:36:31] Unit 9C3624E71A6B6071   Windows 26300.9550   AMD64   Option 2
+[20:36:31] RESTART NEEDED   Leave the USB and power connected.
+[20:36:31] Close this tool. At the command prompt, run shutdown /r /t 0
+[20:36:31] Back at the welcome screen, press Shift+F10. Run POST_UPDATES.cmd again.
+[20:36:31] STOP   Finish the pending restart before installing another update.
+[20:36:31] Exception 0x80131501 at 58
