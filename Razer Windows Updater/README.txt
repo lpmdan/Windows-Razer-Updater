@@ -3,7 +3,50 @@
 
   RUN_WORKFLOW.cmd     Start here. Return here after an upgrade restart.
   POST_UPDATES.cmd     Finish Windows and .NET updates or review drivers.
-  UPDATE_USB.cmd       Refresh or verify the packages saved on this drive.
+  UPDATE_USB.cmd       Refresh or verify KBs and the approved ISO on this drive.
+
+TWO MANUAL LAUNCHES ON THE ISO ROUTE
+------------------------------------
+  After personalization, on the defaultuser0 desktop, open the USB in
+  File Explorer. Right-click RUN_WORKFLOW.cmd and select Run as
+  administrator. Approve elevation. Look for 02 / 04. If that step is
+  already open, use it. Do not wait for a startup window.
+
+  Audit Mode can open the console automatically. Cancel the idle System
+  Preparation Tool dialog. Complete 03 / 04 and let Windows restart.
+
+  At the NEW country or language screen, press Shift+F10. Check the USB
+  letter again with dir E:\ and substitute the correct letter below.
+  Run exactly one of these commands. Look for 04 / 04.
+
+      E:\RUN_WORKFLOW.cmd
+      "E:\FINAL BUILD\RUN_WORKFLOW.cmd"
+
+  Wait for verified cleanup. If you choose Y for updates, that starts the
+  same pass as choosing Y in POST_UPDATES.cmd. After a monthly restart, use Shift+F10
+  and E:\POST_UPDATES.cmd or "E:\FINAL BUILD\POST_UPDATES.cmd".
+  Never start a second installer while the first window is working.
+
+NETWORK AND ACTIVATION
+----------------------
+  Keep Ethernet disconnected and Wi-Fi offline through Setup, Audit and
+  cleanup when background updates or drivers would interfere. These steps
+  use local media. If Windows Settings is available, you can use Windows
+  Update > Pause updates temporarily. From a command prompt you can try
+  start ms-settings:windowsupdate
+  Wait for existing installations and restarts to finish. OOBE may block
+  Settings. Pause alone cannot guarantee that all device setup stops.
+  The kit checks for an active installer and leaves services and policies
+  unchanged. Use Windows Update > Resume updates before online servicing.
+
+  After successful ISO cleanup the kit runs Windows activation (/ato)
+  and checks its expiration (/xpr) if Windows detects Internet access.
+  Check both command results and the independent license status. A
+  completed cleanup does not prove activation. If offline, reconnect
+  and rerun RUN_WORKFLOW.cmd at final OOBE. It skips completed cleanup.
+  A later approved POST_UPDATES.cmd pass can also catch up at this screen.
+  If activation remains unconfirmed, check Settings > System > Activation
+  and give the error to the lead. The kit never changes product keys.
 
 FOR THE TECHNICIAN
 ------------------
@@ -60,10 +103,13 @@ ISO PATH   /   FOUR SCREENS
       Never restart Setup just because a desktop has not appeared yet.
 
   2   DEFAULTUSER0 DESKTOP
-      Wait for a usable desktop. If the console does not appear, right-click
-      RUN_WORKFLOW.cmd and choose Run as administrator. Y records the old
+      Finish personalization, then launch RUN_WORKFLOW.cmd as administrator
+      from the USB unless step 2 is already open. Y records the old
       temporary account's security identifier (SID) and enters Audit Mode.
-      Do not send this desktop straight back to OOBE. Never guess a password.
+      If Windows still has servicing to finish, the launcher first offers
+      one normal restart. Y preserves both accounts and rollback. Reopen
+      on the same desktop. If servicing is still pending, check the log.
+      Do not send this desktop straight back to OOBE.
 
   3   BUILT-IN ADMINISTRATOR / AUDIT
       Cancel the idle System Preparation Tool dialog. Do not click OK or
@@ -73,16 +119,19 @@ ISO PATH   /   FOUR SCREENS
       via Windows. It checks the result before asking Sysprep for OOBE.
 
   4   NEW OOBE
-      At the new country or language screen use Shift+F10 and the launcher.
-      Check the screen responds and there is no sign-in loop. The old SID
+      At the new country or language screen use Shift+F10. Run
+      RUN_WORKFLOW.cmd manually. Check the screen responds. The old SID
       must be gone. Windows must have made a replacement with a different
       SID. Leave this new account alone. Y permanently removes Windows.old,
       old installation files and the option to roll back. If uncertain,
-      press Enter to preserve rollback. Wait for COMPLETE.
+      press Enter to preserve rollback. Disk Cleanup gets a window refresh
+      every 30 seconds when possible. Wait for folder verification and
+      COMPLETE, even if the window shows 100%. Check the activation result.
 
-  During ISO steps the kit tries to reopen its console at the two expected
-  desktop sign-ins. No password is stored. It cannot accept personalization
-  or approve a step for you. Use Shift+F10 at OOBE. If OOBE detection is
+  Desktop reminders are best effort. Allow the Windows PowerShell prompt
+  for your approved upgrade if asked. A reminder cannot approve a step.
+  RUN_WORKFLOW.cmd manual skips setting up the next
+  reminder. Use Shift+F10 at OOBE. If OOBE detection is
   inconclusive the launcher can accept a matching factory session with a
   manual confirmation. Always check the actual screen first.
 
@@ -101,17 +150,36 @@ MONTHLY UPDATES AND HANDOFF
   the last pass and pick up the rest. The main launcher can also offer
   further updates after a completed job. It never repeats account cleanup.
 
+  Recommended mode checks for new software that becomes available as
+  preceding updates finish. It runs up to three online batches and stops
+  at a required restart. If the console asks for a final check, choose 2.
+  With option 2, Y installs all listed software. Use numbers to pick a subset.
+
   POST_UPDATES.cmd choices
       Y   Recommended USB + eligible online software.
       1   Local Windows and .NET batch.
       2   Online software review. Y selects all, or enter listed numbers.
       3   Hardware drivers. Choose only the relevant device numbers.
       4   Local .NET Framework update only.
+      5   Retry or reinstall one USB target. W for Windows, D for .NET.
 
-  Finish all restarts. Use 2 for the final online software check. Check
+  Normal passes skip already satisfied USB targets. A recorded attempt
+  needs a separate Y before a retry. Option 5 checks the live version and
+  asks again before submitting an installed target. Enter cancels.
+  Windows can skip an installed package. Newer versions are never removed.
+  To get fresh files first, close the installer and use UPDATE_USB.cmd.
+
+  An older ISO can need two different Windows KBs. On the supplied kit
+  KB5124010 prepares build 26300.9550, then KB5143899 targets 26300.10253.
+  This includes the KB5143579 security fixes for 26300.10251. KB890830 is
+  the online Malicious Software Removal Tool. Confirm with option 2 after
+  the last restart. A future Catalog refresh can change the target.
+
+  Finish all restarts. Check that an online scan found no remaining
+  eligible software. Use 2 if you still need that check. Review
   Windows Update for hardware drivers and Razer support for the exact model.
   Test Wi-Fi, sound, graphics, keyboard and touchpad. Verify the unit boots
-  to a responsive welcome screen without the USB or a password prompt.
+  to a responsive welcome screen without the USB.
   Leave it at that screen. Record any incomplete checks before handoff.
   See POST_UPDATES\README.txt for the update and recovery guide.
 
@@ -128,7 +196,7 @@ IF A STEP STOPS
     on an eligible source. It cannot override a hold or an active job.
   * Setup error. Review Panther and SetupDiag. Resolve the issue before
     retrying. Keep rollback files if Setup rolled back or is interrupted.
-  * Wrong SID, sign-in prompt or unresponsive welcome screen. Stop before
+  * Wrong SID or unresponsive welcome screen. Stop before
     deletion or cleanup. Keep the old installation. Report the unit ID.
   * Recovery OOBE. A blue "Hi there" page may lead to "Why did my PC
     restart?" even after successful updates. Do not hand off or proceed
@@ -136,7 +204,7 @@ IF A STEP STOPS
     If this repeats, keep the logs and ask the lead to review the image.
   * Cleanup left files. Wait for file locks to clear, close other cleanup
     sessions and retry the final step. Preserve any interrupted .new files.
-  * Confirmed Sysprep failure or unrecoverable boot/sign-in loop. Do not
+  * Confirmed Sysprep failure. Do not
     retry Sysprep. Have the lead review the evidence. Reset a failed bench
     image and use standard Windows Update if it cannot be recovered.
 
@@ -149,15 +217,21 @@ PREPARE AND MAINTAIN THE USB
   the source edition, architecture and system UI language. Do not mix
   script versions, edit package hashes or drop extra MSUs into folders.
 
-  Run UPDATE_USB.cmd on the copy you want to refresh. Choose 1 to update,
-  2 to verify, or 3 for details. The tool updates the Windows and .NET
-  cache only. See MAINTENANCE\README.txt for offline and recovery behavior.
+  Run UPDATE_USB.cmd on the copy you want to refresh. Choose 1 for newer
+  Windows and .NET packages, 2 to verify KB files, or 3 for details.
+  Choose 4 for fresh copies of the saved versions, even if current.
+  Choose 5 to verify Windows11_26H2.iso or replace it from a fresh
+  Microsoft 64-bit Download link. Select English (United States), x64.
+  That filename is reserved for the approved ISO. Both size and SHA-256
+  must match. A different release requires a new media review. See
+  MAINTENANCE\README.txt for download recovery and verification.
 
   Make new kits from a clean master. Keep the working drive's existing
   STATE and LOGS intact. Do not overwrite an in-progress unit's records.
   The five most recently used unit log folders are retained. Export needed
   diagnostics before rotation. STATE\<unit>.json tracks upgrade checkpoints.
   STATE\<unit>.updates.json tracks pending monthly work independently.
+  STATE\<unit>.history.jsonl keeps attempts and results across both launchers.
 
   Debugging\SHOW_STATUS.cmd        Inspect this unit and the current route.
   Debugging\PREVIEW_LOADER.cmd     Preview the progress bar.

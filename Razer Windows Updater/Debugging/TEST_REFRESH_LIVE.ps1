@@ -72,7 +72,18 @@ try {
     Confirm-Live ($choices[0].KB -eq $active.Cumulative.KB -and $choices[1].KB -eq $active.DotNet.KB) 'Post-upgrade installer reads both new targets'
     $status = Read-RecentCheck $script:DailyFile $active
     Confirm-Live ($status -and !$status.Changes.Count) 'Next post-update pass sees the updated daily status'
-    Write-Host '  6 live refresh checks passed. No packages installed.'
+    # Exercise the explicit same-version path with the much smaller .NET
+    # package. The active Windows bundle and the real kit stay untouched.
+    $oldNet = Join-Path $fixture $active.DotNet.Directory
+    $script:events = @()
+    Restore-KitPackages $fixture $active @('DotNet')
+    $refreshed = Get-KitInventory $fixture
+    $net = Test-PackageSet $fixture DotNet $refreshed
+    Confirm-Live ($refreshed.DotNet.KB -eq $original.DotNet.KB -and [IO.File]::Exists($net) -and
+        [bool]($script:events -match 'Microsoft HTTP 200 \| starting at byte 0')) 'Same-version recovery fetched and verified a fresh Microsoft .NET file'
+    Confirm-Live ($refreshed.Cumulative.Directory -eq $active.Cumulative.Directory -and
+        ![IO.Directory]::Exists($oldNet)) 'Only the chosen versioned .NET folder was retired'
+    Write-Host '  8 live refresh checks passed. No packages installed.'
 } finally {
     $script:PackageRoot = $source
     $dir = Get-Item -LiteralPath $fixture -Force

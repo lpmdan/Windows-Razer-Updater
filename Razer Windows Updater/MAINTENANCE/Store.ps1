@@ -1,5 +1,6 @@
 # Downloads use a sibling directory per KB. DISM sees only the files named
-# by the active inventory. The original preparation set is always retained.
+# by the active inventory. Only an explicit repair can replace the fixed
+# preparation set, and only with the exact same approved files.
 function Get-KitFreeBytes {
     param([string]$Root)
     $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
@@ -10,7 +11,7 @@ function Get-KitFreeBytes {
 function Get-StagingBytes {
     param([string]$Root, $Active, $Next)
     $bytes = 0L
-    foreach ($name in 'Cumulative','DotNet') {
+    foreach ($name in 'Cumulative','DotNet','Baseline') {
         $set = $Next.$name
         if ($set.Directory -eq $Active.$name.Directory) { continue }
         $dir = Join-Path $Root $set.Directory
@@ -34,7 +35,7 @@ function Remove-RetiredSets {
     param([string]$Root, $Retired, $Active, $Keep, [switch]$Partial)
     Assert-KitInventory $Retired
     Assert-KitInventory $Active
-    foreach ($name in 'Cumulative','DotNet') {
+    foreach ($name in 'Cumulative','DotNet','Baseline') {
         $set = $Retired.$name
         if ($set.Directory -eq $Active.$name.Directory) { continue }
         $sameStage = $Keep -and $set.Directory -eq $Keep.$name.Directory
@@ -79,7 +80,7 @@ function Repair-KitCommit {
     # If power was lost after switching but before cleanup, recheck the new
     # sets before freeing any old files. Leave both copies on a read error.
     $current = Get-KitInventory $Root
-    foreach ($name in 'Cumulative','DotNet') {
+    foreach ($name in 'Cumulative','DotNet','Baseline') {
         if ($current.$name.Directory -ne $old.$name.Directory) {
             $null = Test-PackageSet $Root $name $current
         }
@@ -114,7 +115,7 @@ function Publish-KitInventory {
     $previous = Join-Path $Root 'Packages.previous.json'
     $pending = Join-Path $Root 'Packages.pending.json'
     $next = Read-KitInventoryFile $pending
-    foreach ($name in 'Cumulative','DotNet') {
+    foreach ($name in 'Cumulative','DotNet','Baseline') {
         if ($next.$name.Directory -ne $Current.$name.Directory) {
             $null = Test-PackageSet $Root $name $next
         }
@@ -169,6 +170,30 @@ function Sync-KitPackages {
             Revision=$offer.Revision; Month=$offer.Month; Files=$files
         }
     }
+    Invoke-KitStaging $Root $Current $next
+}
+
+function Restore-KitPackages {
+    param([string]$Root, $Current, [ValidateSet('Cumulative','DotNet','Baseline')][string[]]$Names)
+    if (!$Names) { return }
+    $next = Get-KitInventory $Root
+    foreach ($name in $Names) {
+        $set = $next.$name
+        if ($set.KB -ne $Current.$name.KB -or $set.Directory -ne $Current.$name.Directory) {
+            throw 'The USB package list changed. Reopen maintenance.'
+        }
+        Write-KitField 'Rechecking Catalog' $set.KB
+        $set.Files = @(Get-SavedCatalogFiles $name $set)
+        if ($name -eq 'DotNet') { $set.Revision = $null }
+        $folder = "$name-$($set.KB)"
+        if ($folder -eq $set.Directory) { $folder += '-Repair' }
+        $set.Directory = $folder
+    }
+    Invoke-KitStaging $Root $Current $next -Redownload
+}
+
+function Invoke-KitStaging {
+    param([string]$Root, $Current, $Next, [switch]$Redownload)
     Assert-KitInventory $next
     Write-PendingInventory $Root $Current $next
     $need = Get-StagingBytes $Root $Current $next
@@ -177,7 +202,7 @@ function Sync-KitPackages {
     if ($free -lt ($need + 128MB)) {
         throw ('Keep {0:N2} GiB free for this refresh. Active files were kept.' -f (($need + 128MB)/1GB))
     }
-    foreach ($name in 'Cumulative','DotNet') {
+    foreach ($name in 'Cumulative','DotNet','Baseline') {
         $set = $next.$name
         if ($set.Directory -eq $Current.$name.Directory) { continue }
         $dir = Join-Path $Root $set.Directory
@@ -186,7 +211,7 @@ function Sync-KitPackages {
         foreach ($file in $set.Files) {
             Write-KitField 'Preparing' ('{0}   /   {1:N0} MiB' -f $file.KB,($file.SizeBytes/1MB))
             $destination = Join-Path $dir $file.File
-            if ($file.KB -ne $set.KB) { Copy-SharedCheckpoint $Root $Current $file $destination }
+            if (!$Redownload -and $file.KB -ne $set.KB) { Copy-SharedCheckpoint $Root $Current $file $destination }
             Receive-KitPackage -Package $file -Destination $destination
         }
     }

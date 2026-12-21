@@ -1,4 +1,13 @@
 # Native Windows Update Agent, using the device's configured update service.
+function Set-OnlineBusyState {
+    param($HResult)
+    # WUA can report an installation conflict, self-update or Sysprep as an
+    # exception or a per-update result. Never fall through to DISM on that run.
+    if ($HResult -in 0x80240009,0x80240016,0x8024001B,0x80240041) {
+        $script:Run.OnlineBusy = $true
+    }
+}
+
 # Keep WUA and its COM objects on the calling thread. A separate display
 # loop can fail or be unavailable without retrying or interrupting WUA.
 function Invoke-OnlineOperation {
@@ -6,8 +15,8 @@ function Invoke-OnlineOperation {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $done = $worker = $job = $null
     try {
-        if ($script:UpdateLog) {
-            try {
+        try {
+            if ($script:UpdateLog -or ![Console]::IsOutputRedirected) {
                 $done = [Threading.ManualResetEventSlim]::new()
                 $worker = [PowerShell]::Create()
                 $null = $worker.AddScript({
@@ -16,7 +25,7 @@ function Invoke-OnlineOperation {
                     . $Source
                     function Write-UpdateLog {
                         param([string]$Text)
-                        try { Add-UpdateLogLine $File $Text } catch {}
+                        if ($File) { try { Add-UpdateLogLine $File $Text } catch {} }
                     }
                     $meter = New-UpdateMeter $Label
                     if ($Done.Wait(500)) { return }
@@ -25,9 +34,14 @@ function Invoke-OnlineOperation {
                     } finally { Close-UpdateMeter $meter }
                 }).AddArgument("$PSScriptRoot\Progress.ps1").AddArgument($Label).AddArgument($script:UpdateLog).AddArgument($done)
                 $job = $worker.BeginInvoke()
-            } catch { Write-UpdateLog "$Label running without a progress display." }
-        }
+            }
+        } catch { Write-UpdateLog "$Label running without a progress display." }
         & $Action
+    } catch {
+        $errorDetail = $_.Exception.GetBaseException()
+        Set-OnlineBusyState $errorDetail.HResult
+        Write-UpdateLog ('{0} failed  0x{1:X8}  {2}' -f $Label,$errorDetail.HResult,$errorDetail.Message)
+        throw
     } finally {
         if ($done) { $done.Set() }
         if ($job) { try { $null = $worker.EndInvoke($job) } catch {} }
@@ -73,67 +87,166 @@ function New-UpdateSession {
     return $session
 }
 
-function Test-CompanionUpdate {
+function Get-OfferKbs {
     param($Update)
-    # Avoid duplicate OS rollups and reserve reboot-requiring work for
-    # the Windows + .NET batch. Unknown metadata is deferred to a full scan.
-    return ($null -ne $Update.InstallationBehavior.RebootBehavior -and
-        $Update.InstallationBehavior.RebootBehavior -eq 0 -and
-        $Update.Title -match '\bKB(5007651|890830|2267602|4052623)\b')
+    # WUA can supply an article number even when a localized title omits it.
+    $numbers = @{}
+    foreach ($id in $Update.KBArticleIDs) {
+        if ($id -match '^(?:KB)?([0-9]{6,8})$') { $numbers["KB$($Matches[1])"] = $true }
+    }
+    foreach ($match in [regex]::Matches($Update.Title,'(?i)\bKB[0-9]{6,8}\b')) {
+        $numbers[$match.Value.ToUpperInvariant()] = $true
+    }
+    return $numbers.Keys
 }
 
-function Install-OnlineGroup {
-    param($Session,[object[]]$Group)
-    if (!$Group.Count -or $script:Run.Reboot) { return }
-    Assert-UpdateIdle
-    $installer = $Session.CreateUpdateInstaller()
-    if ($installer.IsBusy) { throw 'Another Windows installation is active. Wait, then rescan.' }
-    if ($installer.RebootRequiredBeforeInstallation) { $script:Run.Reboot = $true; return }
-    $collection = New-UpdateCollection
-    foreach ($item in $Group) { $null = $collection.Add($item) }
-    $installer.Updates = $collection
-    $installer.AllowSourcePrompts = $false
-    $installer.ForceQuiet = $true
-    Write-UpdateMessage "Installing $($collection.Count) update(s). Keep AC power connected." Cyan
-    $install = Invoke-OnlineOperation 'Installing online' { $installer.Install() }
-    $failed = $install.ResultCode -ne 2
-    if ($install.RebootRequired) { $script:Run.Reboot = $true }
-    for ($i=0; $i -lt $collection.Count; $i++) {
-        $result = $install.GetUpdateResult($i)
-        if ($result.RebootRequired) { $script:Run.Reboot = $true }
-        if ($result.ResultCode -eq 2) { $label = 'OK'; $script:Run.Work = $true }
-        else { $label = 'INCOMPLETE'; $failed = $true }
-        Write-UpdateMessage ('{0}  0x{1:X8}  {2}' -f $label,$result.HResult,$collection.Item($i).Title)
-    }
-    if (Test-RestartNeeded) { $script:Run.Reboot = $true }
-    if ($failed) { Write-UpdateIssue 'Some installations did not finish. Check the codes above and rescan.' }
+function Test-CompanionUpdate {
+    param($Update)
+    # MSRT may request a restart after removing malware. Honor that request
+    # before starting DISM. Always-reboot and unknown offers wait for a full scan.
+    $behavior = $Update.InstallationBehavior.RebootBehavior
+    $kb = @(Get-OfferKbs $Update)
+    if ($kb.Count -ne 1 -or $null -eq $behavior) { return $false }
+    if ($kb[0] -eq 'KB890830') { return $behavior -in 0,2 }
+    return ($behavior -eq 0 -and $kb[0] -in 'KB5007651','KB2267602','KB4052623')
 }
 
 function Get-OfferKey {
     param($Item)
     $id = $Item.Identity.UpdateID
-    if ($id) { return [string]$id }
-    return "Title/$($Item.Title)"
+    if ($id) { return "WUA/$id/$($Item.Identity.RevisionNumber)" }
+    $title = $Item.Title -replace '[\x00-\x1f\x7f]',' '
+    return 'WUA/Title/' + $title.Substring(0,[math]::Min(502,$title.Length))
+}
+
+function Save-OnlineAttempt {
+    param($Item,[string]$Status,[string]$Stage = 'Install')
+    $label = "$Stage  $($Item.Title)" -replace '[\x00-\x1f\x7f]',' '
+    Save-UpdateAttempt -Key (Get-OfferKey $Item) -Label $label.Substring(0,[math]::Min(512,$label.Length)) -Status $Status
+}
+
+function Get-RecentOnlineAttempts {
+    param($Searcher)
+    # Read the device's recent history once per pass. It can cover an earlier
+    # kit or another USB. A past result alone never proves current applicability.
+    $history = @{}
+    try {
+        $count = [math]::Min(256,[int]$Searcher.GetTotalHistoryCount())
+        if ($count -gt 0) {
+            $entries = $Searcher.QueryHistory(0,$count)
+            for ($i=0; $i -lt $entries.Count; $i++) {
+                $entry = $entries.Item($i)
+                $identity = $entry.UpdateIdentity
+                if (!$identity.UpdateID -or $entry.Operation -ne 1) { continue }
+                $key = "WUA/$($identity.UpdateID)/$($identity.RevisionNumber)"
+                if ($history.ContainsKey($key)) { continue }
+                $status = if ($entry.ResultCode -eq 2) { 'Accepted' } else { 'Failed' }
+                $history[$key] = @{ Status=$status; Label='Windows Update history'; Utc=$entry.Date }
+            }
+        }
+    } catch { Write-UpdateLog "Windows Update history unavailable. Checking USB records. $($_.Exception.Message)" }
+    return $history
+}
+
+function Confirm-OnlineRetry {
+    param($Item,$History)
+    $key = Get-OfferKey $Item
+    $attempt = Get-UpdateAttempt -Key $key
+    if (!$attempt) {
+        foreach ($kb in (Get-OfferKbs $Item)) {
+            $attempt = Get-UpdateAttempt -Key "USB/$kb"
+            if ($attempt) { break }
+        }
+    }
+    if (!$attempt) { $attempt = $History[$key] }
+    if (!$attempt) { return $true }
+    $summary = switch ($attempt.Status) {
+        'Verified' { 'Previously confirmed installed' }
+        'Accepted' { 'Windows previously reported success' }
+        'Restart'  { 'Previous installation requested a restart' }
+        'Failed'   { 'Previous attempt did not finish successfully' }
+        default    { 'Previous attempt started with no recorded result' }
+    }
+    Write-UpdateMessage "$summary  /  $($attempt.Utc)  /  $($attempt.Label)" Yellow
+    Write-UpdateMessage "Windows is offering this update again  /  $($Item.Title)" Yellow
+    $question = if ($attempt.Status -in 'Verified','Accepted') { 'Reinstall this update if still applicable?' }
+                else { 'Retry this update now?' }
+    return Read-KitYes $question
+}
+
+function Install-OnlineGroup {
+    param($Session,[object[]]$Group)
+    if (!$Group.Count -or $script:Run.Reboot -or $script:Run.OnlineBusy) { return }
+    Assert-UpdateIdle
+    $installer = $Session.CreateUpdateInstaller()
+    if ($installer.IsBusy) {
+        $script:Run.OnlineBusy = $true
+        throw 'Another Windows installation is active. Wait, then rescan.'
+    }
+    if ($installer.RebootRequiredBeforeInstallation) {
+        Write-UpdateMessage 'Windows requires a restart first. Installation deferred.' Yellow
+        $script:Run.Reboot = $true
+        return
+    }
+    $collection = New-UpdateCollection
+    foreach ($item in $Group) {
+        if ($item.IsInstalled) {
+            Write-UpdateMessage "Already installed. Skipping  $($item.Title)" Green
+            Save-OnlineAttempt $item Verified
+        } else { $null = $collection.Add($item) }
+    }
+    if (!$collection.Count) { return }
+    $installer.Updates = $collection
+    $installer.AllowSourcePrompts = $false
+    $installer.ForceQuiet = $true
+    Write-UpdateMessage "Installing $($collection.Count) update(s). Keep AC power connected." Cyan
+    for ($i=0; $i -lt $collection.Count; $i++) {
+        $item = $collection.Item($i)
+        Write-UpdateMessage "Installing  $($item.Title)"
+        Save-OnlineAttempt $item Started
+    }
+    $install = Invoke-OnlineOperation 'Installing online' { $installer.Install() }
+    Set-OnlineBusyState $install.HResult
+    $failed = $install.ResultCode -ne 2
+    if ($install.RebootRequired) { $script:Run.Reboot = $true }
+    for ($i=0; $i -lt $collection.Count; $i++) {
+        $result = $install.GetUpdateResult($i)
+        Set-OnlineBusyState $result.HResult
+        if ($result.RebootRequired) { $script:Run.Reboot = $true }
+        $item = $collection.Item($i)
+        if ($result.ResultCode -eq 2) {
+            $label = 'OK'
+            $script:Run.Work = $true
+            $status = if ($result.RebootRequired -or $install.RebootRequired) { 'Restart' } else { 'Accepted' }
+        } else { $label = 'INCOMPLETE'; $failed = $true; $status = 'Failed' }
+        Write-UpdateMessage ('{0}  0x{1:X8}  {2}' -f $label,$result.HResult,$item.Title)
+        Save-OnlineAttempt $item $status
+    }
+    if (Test-RestartNeeded) { $script:Run.Reboot = $true }
+    if ($failed) { Write-UpdateIssue 'Some installations did not finish. Check the codes above and rescan.' }
 }
 
 function Invoke-OnlineUpdates {
     param([switch]$Drivers,[switch]$Recommended,[switch]$Companions)
     if ($Drivers -and ($Recommended -or $Companions)) { throw 'Select drivers individually.' }
-    $seen = @{}
+    $pass = @{ Seen=@{}; Declined=@{}; Deferred=@{}; History=$null }
+    if (!$Drivers -and !$Companions) { $script:Run.FullScan = $false }
     # A security platform update may unlock a second version of the same KB.
     # Recheck only after progress, never install an identical offer in a loop.
     for ($round=1; $round -le 3; $round++) {
-        $before = $seen.Count
+        $before = $pass.Seen.Count
         if ($round -gt 1) { Write-UpdateMessage "Checking for newly applicable software   /   pass $round of 3" Cyan }
-        Invoke-OnlineRound -Drivers:$Drivers -Recommended:$Recommended -Companions:$Companions -Seen $seen
-        if (!$Recommended -or $seen.Count -eq $before -or $script:Run.Failed -or $script:Run.Reboot) { return }
+        Invoke-OnlineRound -Drivers:$Drivers -Recommended:$Recommended -Companions:$Companions -Pass $pass
+        if (!$Recommended -or $pass.Seen.Count -eq $before -or $script:Run.Failed -or $script:Run.Reboot) { return }
         if (Test-RestartNeeded) { $script:Run.Reboot = $true; return }
     }
     Write-UpdateMessage 'Three software batches finished. Use option 2 for a final scan.' Cyan
 }
 
 function Invoke-OnlineRound {
-    param([switch]$Drivers,[switch]$Recommended,[switch]$Companions,[hashtable]$Seen)
+    param([switch]$Drivers,[switch]$Recommended,[switch]$Companions,[hashtable]$Pass)
+    # A successful first batch must not hide a failed or declined follow-up.
+    if ($Companions) { $script:Run.Companions = '' }
     Assert-UpdateIdle
     $type = if ($Drivers) { 'Driver' } else { 'Software' }
     $query = "IsInstalled=0 and IsHidden=0 and Type='$type' and DeploymentAction='Installation'"
@@ -147,22 +260,29 @@ function Invoke-OnlineRound {
     $scan = Invoke-OnlineOperation 'Online scan' { $searcher.Search($query) }
     if ($scan.ResultCode -ne 2) { throw "Incomplete Windows Update scan (result $($scan.ResultCode)). Check the network and update policy." }
     $offers = @()
+    $listed = @{}
     $repeated = $false
     for ($i=0; $i -lt $scan.Updates.Count; $i++) {
         $update = $scan.Updates.Item($i)
         $reason = Get-OfferExclusion $update $Drivers.IsPresent
         if ($reason) { Write-UpdateLog "Skipped ($reason)  $($update.Title)"; continue }
+        $key = Get-OfferKey $update
+        if ($listed.ContainsKey($key)) { continue }
+        $listed[$key] = $true
         if ($Companions -and !(Test-CompanionUpdate $update)) {
-            Write-UpdateLog "Deferred to USB or full scan  $($update.Title)"
+            if (!$Pass.Deferred.ContainsKey($key)) {
+                Write-UpdateMessage "Deferred until after USB fixes  /  $($update.Title)" Cyan
+                $Pass.Deferred[$key] = $true
+            }
             continue
         }
-        if ($Seen.ContainsKey((Get-OfferKey $update))) {
+        if ($Pass.Seen.ContainsKey($key) -or $Pass.Declined.ContainsKey($key)) {
             $repeated = $true
-            Write-UpdateLog "Already attempted this pass  $($update.Title)"
+            Write-UpdateLog "Already attempted or declined this pass  $($update.Title)"
             continue
         }
         $offers += $update
-        $estimate = if ($update.IsDownloaded) { 'downloaded' } else { '{0:N0} MB max' -f ($update.MaxDownloadSize/1MB) }
+        $estimate = if ($update.IsDownloaded) { 'already downloaded on this PC' } else { '{0:N0} MB max' -f ($update.MaxDownloadSize/1MB) }
         Write-UpdateMessage ('[{0}] {1}  ({2})' -f $offers.Count, $update.Title, $estimate) White
     }
     # A technician can decline all or part of a scan. Only a clean software
@@ -170,7 +290,10 @@ function Invoke-OnlineRound {
     if (!$Drivers -and !$Companions) { $script:Run.FullScan = !$offers.Count -and !$repeated }
     if ($repeated) { Write-UpdateMessage 'Windows offered an update again. Skipping the repeat. Check later with option 2.' Yellow }
     if (!$offers.Count) {
-        if ($repeated) { return }
+        if ($repeated) {
+            if ($Companions -and !$Pass.Declined.Count) { $script:Run.Companions = (Get-Date).ToString('yyyy-MM-dd') }
+            return
+        }
         if ($Companions) {
             $script:Run.Companions = (Get-Date).ToString('yyyy-MM-dd')
             Write-UpdateLog 'No independent security tools due. Full scan follows the Windows fixes.'
@@ -184,14 +307,21 @@ function Invoke-OnlineRound {
         $numbers = @(Get-UpdateNumbers $selection $offers.Count $Drivers.IsPresent)
     }
     if (!$numbers.Count) { Write-UpdateMessage 'Scan finished. Nothing selected.'; return }
+    if ($null -eq $Pass.History) { $Pass.History = Get-RecentOnlineAttempts $searcher }
     $selected = @()
     $hasTerms = $false
     foreach ($n in $numbers) {
         $item = $offers[$n-1]
+        if (!(Confirm-OnlineRetry $item $Pass.History)) {
+            $Pass.Declined[(Get-OfferKey $item)] = $true
+            Write-UpdateMessage "Skipped repeat  $($item.Title)" Yellow
+            continue
+        }
         $selected += $item
         if (!$Recommended) { Write-UpdateMessage "Selected  $($item.Title)" }
         if (!$item.EulaAccepted) { Write-Host $item.EulaText; $hasTerms = $true }
     }
+    if (!$selected.Count) { return }
     $approved = $Recommended -or (!$Drivers -and ([string]$selection).Trim() -in 'y','yes')
     if ((!$approved -or $hasTerms) -and !(Confirm-UpdateInstall "$($selected.Count) selected $type update(s)")) {
         Write-UpdateMessage 'Online selection skipped. Nothing downloaded.'
@@ -208,16 +338,20 @@ function Invoke-OnlineRound {
         Write-UpdateMessage "Downloading $($needed.Count) selected update(s)..." Cyan
         $downloader = $session.CreateUpdateDownloader()
         $downloader.Updates = $needed
+        for ($i=0; $i -lt $needed.Count; $i++) { Save-OnlineAttempt $needed.Item($i) Started Download }
         $download = Invoke-OnlineOperation 'Downloading' { $downloader.Download() }
+        Set-OnlineBusyState $download.HResult
         $failed = $download.ResultCode -ne 2
         for ($i=0; $i -lt $needed.Count; $i++) {
             $result = $download.GetUpdateResult($i)
+            Set-OnlineBusyState $result.HResult
             $item = $needed.Item($i)
             Write-UpdateLog ('Download result {0} / 0x{1:X8}  {2}' -f $result.ResultCode,$result.HResult,$item.Title)
             if ($result.ResultCode -eq 2) { $ready += $item }
             else {
                 $failed = $true
-                Write-UpdateMessage "Download incomplete  $($item.Title)" Yellow
+                Save-OnlineAttempt $item Failed Download
+                Write-UpdateMessage ('Download incomplete  0x{0:X8}  {1}' -f $result.HResult,$item.Title) Yellow
             }
         }
         if ($failed) {
@@ -232,8 +366,11 @@ function Invoke-OnlineRound {
     Install-OnlineGroup $session $normal
     foreach ($item in $exclusive) {
         if ($script:Run.Reboot) { Write-UpdateMessage 'Rescan after restart for remaining fixes.' Yellow; break }
+        if ($script:Run.Failed) { Write-UpdateMessage 'Review the failure before installing an exclusive update.' Yellow; break }
         Install-OnlineGroup $session @($item)
     }
-    foreach ($item in $ready) { $Seen[(Get-OfferKey $item)] = $true }
-    if ($Companions -and !$script:Run.Failed) { $script:Run.Companions = (Get-Date).ToString('yyyy-MM-dd') }
+    foreach ($item in $ready) { $Pass.Seen[(Get-OfferKey $item)] = $true }
+    if ($Companions -and !$script:Run.Failed -and !$script:Run.Reboot -and !$Pass.Declined.Count) {
+        $script:Run.Companions = (Get-Date).ToString('yyyy-MM-dd')
+    }
 }

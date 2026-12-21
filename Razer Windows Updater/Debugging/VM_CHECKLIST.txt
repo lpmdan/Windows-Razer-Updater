@@ -25,7 +25,7 @@ SAFE FIRST CHECKS
 
 [ ] Use Debugging\SHOW_STATUS.cmd and Debugging\PREVIEW_LOADER.cmd.
     RUN_WORKFLOW.cmd status shows the Windows build, current screen,
-    task, checkpoint, package targets and active tools. The route describes
+    reminder, checkpoint, package targets and active tools. The route shows
     the current OS. A pending checkpoint takes priority. POST_UPDATES.cmd
     status checks Windows and the cache. POST_UPDATES.cmd verify hashes
     the payloads without installing them. The demo modes animate only.
@@ -73,12 +73,18 @@ ISO UPGRADE
     without a percentage means Windows has not supplied one. The kit
     never falls back to a clean install.
 
-[ ] After Setup restarts, complete required personalization. Check whether
-    the console reopens on the usable defaultuser0 desktop. If absent,
-    run RUN_WORKFLOW.cmd as administrator. Use status to check build
+[ ] After Setup restarts, complete personalization. At the defaultuser0
+    desktop right-click RUN_WORKFLOW.cmd and choose Run as administrator
+    unless step 2 is already open. Use status to check build
     26300, Windows.old, expected desktop owner and elevation. Check OEM
     software and devices survived. Snapshot here. Y records the old SID
-    and profile, then requests Audit Mode. Never guess a password.
+    and profile, then requests Audit Mode.
+
+[ ] If CBS or Windows Update needs a restart on the temporary desktop,
+    decline first. Verify neither account, Windows.old nor the checkpoint
+    changed. Y must set DesktopRestart and perform only a normal restart.
+    On the next boot the same desktop can proceed if servicing cleared.
+    A second pending restart must block automatic retries and resealing.
 
 [ ] On the built-in Administrator desktop, cancel the idle System
     Preparation Tool dialog. Never use OK or Generalize. If it is working,
@@ -88,7 +94,8 @@ ISO UPGRADE
     Y removes the matched profile via Windows before the recorded account.
     Verify the log shows successful removal before the OOBE handoff.
 
-[ ] At final OOBE, use Shift+F10 and RUN_WORKFLOW.cmd. Verify the old SID
+[ ] At final OOBE, use Shift+F10 and manually run RUN_WORKFLOW.cmd from
+    the current USB letter. Expect 04 / 04. Verify the old SID
     is absent from local accounts, Win32_UserProfile, ProfileList including
     its .bak key, and loaded hives. Check the replacement defaultuser0 has
     a different SID. Never remove the new one. The SID alone cannot prove
@@ -105,16 +112,27 @@ ISO UPGRADE
     customer setup on a sale unit. Follow Windows recovery and keep Panther.
 
 [ ] Press N to keep rollback. Save a snapshot, restart normally and ensure
-    the welcome screen returns without a sign-in loop. Y on the working final
+    the welcome screen responds. Y on the working final
     screen permanently removes rollback. Verify Windows.old, $WINDOWS.~BT
-    and $WINDOWS.~WS are gone, no kit task remains and Complete is saved.
+    and $WINDOWS.~WS are gone, no reminder remains and Complete is saved.
     The optional post-update question should appear. Relaunching a completed
     job must never repeat cleanup or account removal.
+
+[ ] Let cleanup run unattended for at least 30 seconds if it lasts that
+    long. Check the unit log for a refresh request or skip reason. No focus
+    change, simulated keys or forced termination should occur. Confirm
+    folder checks and the process result even when the UI reads 100%.
+
+[ ] Offline cleanup must skip both license commands. Connect after cleanup,
+    relaunch RUN_WORKFLOW.cmd and check /ato, /xpr and Windows license
+    status separately. A VM without an entitlement can remain unlicensed.
+    Check a licensed factory machine independently. If you paused updates
+    in Settings, verify Resume updates is still available and resume them.
 
 MONTHLY PASSES
 --------------
 [ ] Test POST_UPDATES.cmd with the ISO build and an already prepared unit.
-    Rehearse options 1 to 4, Y, the integrated completion offer and an
+    Rehearse options 1 to 5, Y, the integrated completion offer and an
     entirely disconnected run. Verify a missing Windows baseline and
     applicable .NET target appear in the same DISM invocation. A later
     cumulative update still needs its prerequisites installed first.
@@ -127,6 +145,17 @@ MONTHLY PASSES
     and verify an already current USB package is skipped. Keep the log if
     a previous target is missing and check option 2 before handoff.
 
+[ ] On the same unit open both launchers in succession. Check that they
+    agree on attempts and versions. Try option 5 and decline the extra
+    confirmation. No installation should start. On a disposable snapshot
+    confirm a single target and check the actual DISM result. Do not
+    force a power loss while Windows is servicing. TEST_RECOVERY.ps1
+    simulates interruption. Check KB890830 on the final online scan.
+
+[ ] Use a disposable USB copy for UPDATE_USB.cmd options 4 and 5. Decline
+    first. Confirm one fresh transfer, verify size and SHA-256 and check
+    that a failed transfer leaves the previously approved copy in place.
+
 [ ] On a connected test copy, verify a daily Catalog check. Let a new KB
     prompt expire. Confirm the USB set stays unchanged, the laptop work
     continues, and another pass the same day avoids a second full lookup.
@@ -135,13 +164,17 @@ MONTHLY PASSES
     Packages.json, file hashes and the maintenance log.
 
 [ ] Check online option 2, the recommended path and the drivers menu.
+    Test a successful update that unlocks another version of the same KB.
+    Recommended mode must skip repeated update IDs, rescan on progress
+    only and stop before a fourth batch or when a restart is required.
+    Check the final clean scan. Option 2 installs only the approved list.
     Skip selection first. Verify previews, feature upgrades, interactive
     installers and firmware are filtered. Check restart boundaries and
     partial failures. Hardware offers in a VM reflect the VM only. Use
     Windows Update and Razer support for real hardware and driver checks.
 
 [ ] Finish all restarts. Disconnect the USB and boot again to a responsive
-    welcome screen without a password. On a separate disposable clone,
+    welcome screen. On a separate disposable clone,
     complete customer setup with a test account under your lab procedure.
     Test login, devices, OEM software, activation and recovery. Leave
     customer units at the welcome screen.
@@ -164,8 +197,18 @@ nor reopen automatically. Never use them to bypass a failed identity test.
 At a normal prompt, use RUN_WORKFLOW.cmd manual to leave off the next
 desktop reminder. A reminder that could not run must never block manual
 continuation. Check the PowerShell process and its elevation before
-opening a second window. An unexpected task with the same name belongs
-to the lead for review. Do not delete unrelated tasks or profile folders.
+opening a second window. Report a conflicting sign-in command or file.
+Never delete unrelated startup items or profile folders.
+
+The ISO path requests only the expected desktop. Inspect the value named
+RazerBench-<unit> under HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce
+and the matching temporary script in native Program Files. Windows consumes
+the value at sign-in. The helper checks SID, eight-hour expiry, the original
+kit path relative to the drive root, SHA-256 of the exact checkpoint and
+script hashes. It waits up to ten minutes for the desktop and kit. Check
+that changing the scripts or leaving a .new checkpoint prevents auto-open.
+Manual continuation must remain available. Check that sign-in artifacts
+are gone before handing off. Welcome screens do not run a startup helper.
 
 HOW IT WORKS
 ------------
@@ -208,7 +251,7 @@ these records under the service team's data-handling rules.
 SetupRunning means staging has no confirmed result. Review Panther first.
 Preserve any .new file with its original. Check a missing package online.
 A busy tool or a deferred restart needs time or a normal restart. A wrong
-identity, repeated sign-in loop or confirmed reseal failure needs the lead.
+identity or confirmed reseal failure needs the lead.
 Never retry failed Sysprep. Only an unrecoverable bench image should be
 reset and updated normally.
 

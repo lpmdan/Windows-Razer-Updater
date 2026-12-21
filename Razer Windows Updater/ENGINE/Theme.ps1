@@ -81,15 +81,14 @@ function Format-KitMeter {
     $reading = if ($null -eq $Percent) { $Busy } else { '{0,3}%' -f $Percent }
     if ($size -ge 7 -and $label.Length -le 17) {
         if ($null -eq $Percent) {
-            # Keep room to turn around, including in narrow OOBE consoles.
+            # Slide a fixed-width viewport across one right-facing snake.
+            # The head enters from the left and the last tail cell exits
+            # on the right. One empty frame separates successive passes.
             $tail = [math]::Min(4,[math]::Floor(($size - 7) / 3))
-            $right = '~' + ('sS' * ($tail + 1)) + ':>'
-            $left = '<:' + ('Ss' * ($tail + 1)) + '~'
-            $path = $size - $right.Length
-            $step = $Tick % (2 * $path)
-            $offset = $path - [math]::Abs($path - $step)
-            $snake = if ($step -lt $path) { $right } else { $left }
-            $bar = ('.' * $offset) + $snake + ('.' * ($path - $offset))
+            $snake = '~' + ('sS' * ($tail + 1)) + ':>'
+            $padding = '.' * $size
+            $cycle = $size + $snake.Length
+            $bar = ($padding + $snake + $padding).Substring($cycle - 1 - ($Tick % $cycle), $size)
         } else {
             $done = [int][math]::Floor($size * [math]::Min(100.0, [math]::Max(0.0, [double]$Percent)) / 100)
             $bar = ('#' * $done) + ('.' * ($size - $done))
@@ -111,6 +110,40 @@ function Write-KitMeterLine {
         [Console]::ForegroundColor = [ConsoleColor]::Green
         [Console]::Write([char]13 + $Line)
     } finally { [Console]::ForegroundColor = $previous }
+}
+
+function Suspend-KitQuickEdit {
+    # A mouse selection in classic conhost can block the next console write,
+    # including the thread draining DISM output. Change only this console's
+    # input mode for the duration of the wait. Never edit console defaults.
+    try {
+        if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return }
+        if (!('Bench.ConsoleInput' -as [type])) {
+            Add-Type -Namespace Bench -Name ConsoleInput -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern IntPtr GetStdHandle(int id);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern bool GetConsoleMode(IntPtr handle, out int mode);
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+public static extern bool SetConsoleMode(IntPtr handle, int mode);
+'@ -ErrorAction Stop
+        }
+        $handle = [Bench.ConsoleInput]::GetStdHandle(-10)
+        $mode = 0
+        if ([Bench.ConsoleInput]::GetConsoleMode($handle,[ref]$mode) -and ($mode -band 0x40)) {
+            # ENABLE_EXTENDED_FLAGS, with ENABLE_QUICK_EDIT_MODE cleared.
+            if ([Bench.ConsoleInput]::SetConsoleMode($handle,(($mode -bor 0x80) -band (-bnot 0x40)))) {
+                return @{ Handle=$handle; Mode=$mode }
+            }
+        }
+    } catch {} # Not all hosts expose console input or allow Add-Type.
+}
+
+function Restore-KitQuickEdit {
+    param($Saved)
+    if ($Saved) {
+        try { $null = [Bench.ConsoleInput]::SetConsoleMode($Saved.Handle,($Saved.Mode -bor 0x80)) } catch {}
+    }
 }
 
 function Read-KitYes {

@@ -92,6 +92,7 @@ function Test-Fixture {
     function Clear-BenchResume { $lab.Task = '' }
     function Install-CachedPackage { throw 'Unexpected servicing attempt' }
     function Offer-PostUpdates { $lab.Offered = $true }
+    function Invoke-BenchActivation { $lab.Activations++ }
     function Read-Host {
         param($Prompt)
         if ($Prompt -like '*final Windows welcome*') {
@@ -188,6 +189,11 @@ function Test-Fixture {
     Invoke-Checkpoint $ctx $s
     Check (!$lab.CheckMode -and !$lab.Actions.Count -and !(Test-Path -LiteralPath $script:StatePath)) 'Setup does not wait on the daily post-update check'
     $lab.Answer = 'y'
+    $namedIso = Join-Path "$Folder\ISO" (Get-ApprovedIso).Name
+    [IO.File]::Move("$Folder\ISO\A.iso",$namedIso)
+    Expect-Stop { Invoke-Checkpoint $ctx $s } 'ISO size or SHA-256 mismatch'
+    Check (!$lab.Mounted -and !$lab.Actions.Count) 'A damaged approved ISO stops before Setup'
+    [IO.File]::Move($namedIso,"$Folder\ISO\A.iso")
     [IO.File]::WriteAllText("$Folder\DVD\setup.exe",'mock only')
     Expect-Stop { Invoke-Checkpoint $ctx $s } 'Missing sources'
     Check (!$lab.Mounted -and $lab.Ejects -eq 1) 'A broken ISO is unmounted'
@@ -384,6 +390,7 @@ function Test-Fixture {
     Invoke-Checkpoint $ctx $s
     $s = Read-Checkpoint $ctx
     Check ($s.Phase -eq 'Complete' -and !$lab.Flags.Count -and $lab.LocalSid -eq $new) 'Cleanup verified, no temporary flags, replacement account intact'
+    Check ($lab.Activations -eq 1) 'Activation follows successful cleanup only'
     Check ($lab.FinalPrompts -eq ($promptCount+3) -and $lab.Offered) 'One confirmation per cleanup attempt and an optional update offer on success'
     $before = $lab.Actions.Count
     Invoke-Checkpoint $ctx $s

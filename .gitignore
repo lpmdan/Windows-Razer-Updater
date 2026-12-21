@@ -1,0 +1,32 @@
+# Local Microsoft media and downloaded servicing payloads
+ISO/
+POST_UPDATES/*/
+*.iso
+*.msu
+*.cab
+*.esd
+*.wim
+*.swm
+*.psf
+*.uup
+*.exe
+*.msi
+*.msix*
+*.appx*
+*.zip
+*.part
+*.crdownload
+*.download
+*.tmp
+*.bits
+KB[0-9]*
+windows1[01].0-kb*
+
+# Per-machine records and temporary maintenance files
+LOGS/
+STATE/
+*.log
+MAINTENANCE/LastCheck.json
+POST_UPDATES/Packages.*.json
+Debugging/Live-*/
+Debugging/*-test-*/

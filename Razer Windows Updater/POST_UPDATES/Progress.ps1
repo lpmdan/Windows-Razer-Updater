@@ -12,7 +12,7 @@ function New-UpdateMeter {
     return @{
         Label=$Label; Percent=$null; Timer=[Diagnostics.Stopwatch]::StartNew()
         LastDraw=-1000; LastLog=-30000; Milestone=-2; Partial=''; Shown=$false
-        LastWidth=0; Disabled=$false; Servicing=$false; ReadingMs=0
+        LastWidth=0; Disabled=$false; Servicing=$false; ReadingMs=0; WaitAdvised=$false
     }
 }
 
@@ -21,11 +21,27 @@ function Format-UpdateMeter {
     $tick = [int][math]::Floor($Meter.Timer.ElapsedMilliseconds / 200)
     # DISM can spend minutes between a completed extraction and its next
     # progress reading. Do not display a stationary 100% as job completion.
-    if ($Meter.Servicing -and $Meter.Percent -eq 100 -and
-        $Meter.Timer.ElapsedMilliseconds - $Meter.ReadingMs -ge 5000) {
+    $quietMs = $Meter.Timer.ElapsedMilliseconds - $Meter.ReadingMs
+    if ($Meter.Servicing -and $quietMs -ge 30000) {
+        $quiet = [timespan]::FromMilliseconds($quietMs)
+        $label = 'DISM wait {0:00}:{1:00}' -f [math]::Floor($quiet.TotalMinutes),$quiet.Seconds
+        return Format-KitMeter $tick $Meter.Timer.Elapsed $label $null $Width 'BUSY'
+    }
+    if ($Meter.Servicing -and $Meter.Percent -eq 100 -and $quietMs -ge 5000) {
         return Format-KitMeter $tick $Meter.Timer.Elapsed 'Windows working' $null $Width 'BUSY'
     }
     Format-KitMeter $tick $Meter.Timer.Elapsed $Meter.Label $Meter.Percent $Width 'BUSY'
+}
+
+function Get-ServicingLogActivity {
+    # Metadata can help distinguish a quiet console from ongoing servicing.
+    # Other work can write to these logs, so never use this as proof of success.
+    foreach ($name in 'CBS\CBS.log','DISM\dism.log') {
+        try {
+            $file = Get-Item -LiteralPath "$env:SystemRoot\Logs\$name" -ErrorAction Stop
+            '{0} {1:HH:mm:ss} ({2} bytes)' -f $file.Name,$file.LastWriteTime,$file.Length
+        } catch { "$name unavailable" }
+    }
 }
 
 function Show-UpdateMeter {
@@ -34,7 +50,23 @@ function Show-UpdateMeter {
     $bucket = if ($null -eq $Meter.Percent) { -1 } else { [math]::Floor($Meter.Percent / 10) }
     if ($bucket -ne $Meter.Milestone -or $elapsed - $Meter.LastLog -ge 30000) {
         $reading = if ($null -eq $Meter.Percent) { 'working' } else { "$($Meter.Percent)%" }
-        Write-UpdateLog ('{0} | {1} | elapsed {2:hh\:mm\:ss}' -f $Meter.Label,$reading,$Meter.Timer.Elapsed)
+        $quietMs = $elapsed - $Meter.ReadingMs
+        if ($Meter.Servicing -and $quietMs -ge 30000) {
+            $activity = (Get-ServicingLogActivity) -join ' / '
+            Write-UpdateLog ('DISM wait {0:hh\:mm\:ss} | last {1} {2} | elapsed {3:hh\:mm\:ss} | {4}' -f
+                [timespan]::FromMilliseconds($quietMs),$Meter.Label,$reading,$Meter.Timer.Elapsed,$activity)
+            if (!$Force -and !$Meter.WaitAdvised) {
+                $Meter.WaitAdvised = $true
+                try {
+                    if ($Meter.Shown) { [Console]::WriteLine() }
+                    Write-Host '  DISM wait shows time since the last progress change.' -ForegroundColor Yellow
+                    Write-Host '  Even at 100% unpacked, Windows may need several minutes to install.' -ForegroundColor Yellow
+                    Write-Host '  Keep power connected. Do not restart. Check the USB log for activity.' -ForegroundColor Yellow
+                } catch {}
+            }
+        } else {
+            Write-UpdateLog ('{0} | {1} | elapsed {2:hh\:mm\:ss}' -f $Meter.Label,$reading,$Meter.Timer.Elapsed)
+        }
         $Meter.LastLog = $elapsed
         $Meter.Milestone = $bucket
     }
@@ -108,8 +140,10 @@ function Add-ServicingText {
                     $Meter.Label = 'Installing'
                     $Meter.Milestone = -2
                 }
+                if ($null -eq $Meter.Percent -or $Meter.Percent -ne $value) {
+                    $Meter.ReadingMs = $Meter.Timer.ElapsedMilliseconds
+                }
                 $Meter.Percent = $value
-                $Meter.ReadingMs = $Meter.Timer.ElapsedMilliseconds
                 Show-UpdateMeter $Meter
             }
         } else {
@@ -119,6 +153,7 @@ function Add-ServicingText {
             if ($line -match '^(Processing|Adding package|Installing|Applying|Expanding)') {
                 $Meter.Label = if ($line -match 'Expand') { 'Unpacking' } else { 'Installing' }
                 $Meter.Percent = $null
+                $Meter.ReadingMs = $Meter.Timer.ElapsedMilliseconds
                 $Meter.Milestone = -2
             }
         }
@@ -137,6 +172,7 @@ function Invoke-ServicingProcess {
     $meter = New-UpdateMeter 'Preparing'
     $meter.Servicing = $true
     $finished = $false
+    $savedInput = Suspend-KitQuickEdit
     try {
         if (!$process.Start()) { throw 'Windows could not start the update installer.' }
         Write-UpdateLog "Installer process $($process.Id) started."
@@ -161,6 +197,7 @@ function Invoke-ServicingProcess {
         Write-UpdateLog ('Installer exited 0x{0:X8} after {1:hh\:mm\:ss}' -f $code,$meter.Timer.Elapsed)
         return $code
     } finally {
+        Restore-KitQuickEdit $savedInput
         Close-UpdateMeter $meter
         if (!$finished) { Write-UpdateLog 'Installer exit was not observed. Check Windows servicing before retrying.' }
         $process.Dispose()

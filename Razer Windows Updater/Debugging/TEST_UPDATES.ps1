@@ -2,6 +2,8 @@
 # Offline regression tests. No Windows Update request, reboot or DISM action.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\POST_UPDATES\Update-Windows.ps1"
+function Initialize-UpdateHistory {}
+function Get-WindowsContext { [pscustomobject]@{Unit='1111111111111111'} }
 $script:Count = 0
 
 function Check {

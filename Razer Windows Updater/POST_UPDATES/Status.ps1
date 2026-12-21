@@ -8,7 +8,10 @@ function Show-ServicingStatus {
     Write-KitField 'Windows' "$($os.Release)   /   $($os.Build).$($os.Revision)   /   $($os.Architecture)"
     Write-KitField 'Restart pending' ([string]$restart)
     Write-KitField 'Setup tools active' ([string](Test-UpdateBusy))
-    if (!$Context -and (Get-RecoveryOobeFlag)) { $Context = Get-WindowsContext }
+    if (!$Context) {
+        try { $Context = Get-WindowsContext }
+        catch { Write-KitField 'Unit history' 'Unit identity unavailable' Yellow }
+    }
     if ($Context.Evidence -eq 'Recovery OOBE') {
         try { Assert-NoRecoveryOobe $Context } catch { Write-KitField 'Recovery' $_.Exception.Message Yellow }
         return
@@ -36,23 +39,33 @@ function Show-ServicingStatus {
                     Write-KitField 'Stack first' (Get-PlatformPackage Stack).KB Yellow
                 }
             } else { Write-KitField 'Windows USB fixes' 'Current or newer' Green }
-        } elseif ($Context -and (Get-UpgradeRoute $Context) -in 'Prepare','Enable') {
+        } elseif ($Context -and (Get-Command Get-UpgradeRoute -CommandType Function -ErrorAction SilentlyContinue) -and
+            (Get-UpgradeRoute $Context) -in 'Prepare','Enable') {
             $plan = Get-FeaturePlan $Context (Get-UpgradeRoute $Context)
             if ($plan.Stack) { Write-KitField 'Stack first' (Get-PlatformPackage Stack).KB Yellow }
             Write-KitField 'First package' "$($plan.KB)   /   $($plan.Kind)" Green
         } else { Write-KitHint 'Check RUN_WORKFLOW.cmd status before applying offline packages.' }
     } catch { Write-KitField 'USB package check' $_.Exception.Message Yellow }
     if ($Context) {
+        try {
+            Initialize-UpdateHistory $Context
+            Show-UpdateHistory
+            $activation = Get-UpdateAttempt 'Activation/Windows'
+            if ($activation) { Write-KitField 'Last license check' "$($activation.Status)   $($activation.Utc)" }
+        } catch { Write-KitField 'Unit history' 'Unavailable. Review STATE and LOGS.' Yellow }
+        finally { $script:AttemptBook = $null }
         $record = Join-Path (Split-Path -Parent $root) ("STATE\{0}.updates.json" -f $Context.Unit)
         if (Test-Path -LiteralPath ($record + '.new')) { Write-KitField 'Restart receipt' 'Interrupted write. Keep both files for review.' Yellow }
         elseif ([IO.File]::Exists($record)) { Write-KitHint 'A restart receipt is waiting. Use POST_UPDATES.cmd to check it.' }
-        try {
-            $r = Get-BenchReminder $Context.Unit
-            $current = (Get-ItemProperty -LiteralPath $r.Key -Name $r.Name -ErrorAction SilentlyContinue).($r.Name)
-            $file = [IO.File]::Exists($r.File)
-            if ($current -ceq $r.Command -and $file) { Write-KitField 'Desktop reminder' 'One sign-in request pending' }
-            elseif ($current -or $file) { Write-KitField 'Desktop reminder' 'Incomplete or already launched. Use the manual launcher.' Yellow }
-        } catch { Write-KitField 'Desktop reminder' 'Unavailable. Run manually if needed.' Yellow }
+        if (Get-Command Get-BenchReminder -CommandType Function -ErrorAction SilentlyContinue) {
+            try {
+                $r = Get-BenchReminder $Context.Unit
+                $current = (Get-ItemProperty -LiteralPath $r.Key -Name $r.Name -ErrorAction SilentlyContinue).($r.Name)
+                $file = [IO.File]::Exists($r.File)
+                if ($current -ceq $r.Command -and $file) { Write-KitField 'Desktop reminder' 'One sign-in request pending' }
+                elseif ($current -or $file) { Write-KitField 'Desktop reminder' 'Incomplete or already launched. Use the manual launcher.' Yellow }
+            } catch { Write-KitField 'Desktop reminder' 'Unavailable. Run manually if needed.' Yellow }
+        }
     }
     Write-KitHint 'Use POST_UPDATES.cmd verify for a full file check.'
 }

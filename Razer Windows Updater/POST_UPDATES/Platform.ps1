@@ -50,12 +50,21 @@ function Test-RestartNeeded {
 }
 
 function Test-UpdateBusy {
-    return [bool](Get-Process -Name SetupHost,SetupPrep,SetupPlatform,SetupCore,Sysprep,cleanmgr,dism,wusa -ErrorAction SilentlyContinue)
+    if (Get-Process -Name SetupHost,SetupPrep,SetupPlatform,SetupCore,Sysprep,cleanmgr,dism,wusa -ErrorAction SilentlyContinue) { return $true }
+    # WUA also services machines without a visible DISM or WUSA process.
+    # IsBusy is a point-in-time guard. It cannot reserve the installer.
+    try {
+        $session = New-Object -ComObject Microsoft.Update.Session -ErrorAction Stop
+        return [bool]$session.CreateUpdateInstaller().IsBusy
+    } catch {
+        Write-UpdateLog 'Windows Update activity unavailable. Keep the bench offline for local servicing.'
+        return $false
+    }
 }
 
 function Assert-UpdateIdle {
     if (Test-UpdateBusy) {
-        throw 'Setup, Sysprep, cleanup or servicing is active. Let it finish and reopen the launcher.'
+        throw 'Setup, Sysprep, cleanup or Windows Update is active. Let it finish and reopen the launcher.'
     }
     if (Test-RestartNeeded) {
         throw 'Finish the pending restart first. Return to the welcome screen and reopen the launcher.'

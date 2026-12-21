@@ -1,3 +1,12 @@
+function Watch-CleanupProcess {
+    param($Worker)
+    # Capture the exact PassThru object as soon as Start-Process emits it.
+    # Preserve its output and the original -Wait behavior for descendants.
+    $watch = [hashtable]::Synchronized(@{ Process=$null; NextMs=30000L })
+    $null = $Worker.AddScript('param($watch) process { $watch.Process = $_; $_ }').AddArgument($watch)
+    return $watch
+}
+
 # Use Start-Process -Wait in a separate PowerShell runspace. It waits for
 # descendants too, while the main runspace can keep updating the console.
 function Invoke-BenchProcess {
@@ -17,11 +26,13 @@ function Invoke-BenchProcess {
             ErrorAction = 'Stop'
         }
         $null = $worker.AddCommand('Microsoft.PowerShell.Management\Start-Process').AddParameters($params)
+        $cleanup = if ($Path -eq "$env:SystemRoot\System32\cleanmgr.exe") { Watch-CleanupProcess $worker }
         $task = $worker.BeginInvoke()
         $tick = 0
         $percent = $null
         $display = $true
         while (!$task.AsyncWaitHandle.WaitOne(200)) {
+            if ($cleanup) { Update-CleanupDisplay $cleanup $clock.ElapsedMilliseconds }
             if ($Setup -and ($tick % 5 -eq 0)) { $percent = Get-SetupPercent }
             if ($display) {
                 try { Show-Meter $tick $clock.Elapsed $Activity $percent }
@@ -117,6 +128,7 @@ function Assert-ResealReady {
         throw 'The installed Sysprep tool is missing. No account changes made.'
     }
     Assert-Idle
+    if (Test-UpdateBusy) { throw 'Windows is installing an update. Wait before resealing.' }
 }
 
 function Invoke-Reseal {

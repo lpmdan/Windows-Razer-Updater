@@ -11,8 +11,9 @@ function Assert-KitPath {
 function Assert-KitSet {
     param([ValidateSet('Baseline','Cumulative','DotNet')][string]$Name, $Set)
     $kb = [string]$Set.KB
-    if ($kb -notmatch '^KB[0-9]{7}$' -or $Set.Directory -notin $Name,"$Name-$kb" -or
-        ($Name -eq 'Baseline' -and $Set.Directory -ne 'Baseline')) {
+    # Re-downloading the exact same KB still requires an inactive folder.
+    # Only these literal sibling names may ever be activated or retired.
+    if ($kb -notmatch '^KB[0-9]{7}$' -or $Set.Directory -notin $Name,"$Name-$kb","$Name-$kb-Repair") {
         throw "Invalid package identity for $Name."
     }
     $null = [DateTime]::ParseExact($Set.Date,'yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)

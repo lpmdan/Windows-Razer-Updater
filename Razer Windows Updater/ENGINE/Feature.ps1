@@ -91,6 +91,8 @@ function Invoke-FeatureStep {
     Write-Note 'Use only on an approved factory-reset model. Y accepts the license terms.'
     if ($manual) { Write-Note 'Welcome screen unconfirmed. Continue only at the visible, working first OOBE.' Yellow }
     if (!(Confirm-Step 'At the welcome screen, install this step and restart?')) { return }
+    if ($plan.Stack -and !(Confirm-UsbRetry 'KB5135565')) { return }
+    if (!(Confirm-UsbRetry $plan.KB)) { return }
     try { $files = Assert-FeatureFiles $plan }
     catch {
         Write-Note "Fast path unavailable. $($_.Exception.Message)" Yellow
@@ -105,32 +107,44 @@ function Invoke-FeatureStep {
     if ($files.Stack) {
         Save-Checkpoint $State 'FeatureStack' $now
         Write-Note 'Installing the required Microsoft servicing stack...' Cyan
+        Save-UpdateAttempt 'USB/KB5135565' 'KB5135565' Started Stack '26100.10248.1.15'
         $code = Install-CachedPackage $files.Stack
         Write-Trace ('FeatureStack DISM exit 0x{0:X8}' -f $code)
         if ($code -notin 0,3010) {
+            Save-UpdateAttempt 'USB/KB5135565' 'KB5135565' Failed Stack '26100.10248.1.15'
             Save-Checkpoint $State 'FeatureStopped' $now
             throw (Get-ServicingFailure $code)
         }
         if ($code -eq 3010 -or (Test-RestartNeeded)) {
+            Save-UpdateAttempt 'USB/KB5135565' 'KB5135565' Restart Stack '26100.10248.1.15'
             Write-Note 'Finish the stack restart, then reopen RUN_WORKFLOW.cmd.' Yellow
             Start-FirstRestart
             return
         }
-        if ((Get-InstalledPackageVersion Stack) -lt [version]'26100.9971.0.0') {
+        $stackVersion = Get-InstalledPackageVersion Stack
+        if ($stackVersion -lt [version]'26100.9971.0.0') {
+            Save-UpdateAttempt 'USB/KB5135565' 'KB5135565' Failed Stack '26100.10248.1.15'
             Save-Checkpoint $State 'FeatureStopped' $now
             throw 'The servicing stack is still below the minimum. Use Windows Update or the ISO fallback.'
         }
-        Assert-UpdateIdle
+        $stackResult = if ($stackVersion -ge [version]'26100.10248.1.15') { 'Verified' } else { 'Accepted' }
+        Save-UpdateAttempt 'USB/KB5135565' 'KB5135565' $stackResult Stack '26100.10248.1.15'
     }
+    Assert-UpdateIdle
     Save-Checkpoint $State $phase $now
     Write-Note "Installing $($plan.KB). Wait for the result." Cyan
+    $kind = if ($preparing) { 'Windows' } else { 'Enablement' }
+    $target = if ($preparing) { [string]$plan.Inventory.($plan.Kind).Revision } else { '26300' }
+    Save-UpdateAttempt "USB/$($plan.KB)" $plan.KB Started $kind $target
     $code = Install-CachedPackage $files.Path
     Write-Trace ('{0} DISM exit 0x{1:X8}' -f $phase,$code)
     if ($code -notin 0,3010) {
+        Save-UpdateAttempt "USB/$($plan.KB)" $plan.KB Failed $kind $target
         Save-Checkpoint $State 'FeatureStopped' $now
         Write-Note 'Resolve any restart first. Reopen RUN_WORKFLOW.cmd for the ISO fallback.' Yellow
         throw (Get-ServicingFailure $code)
     }
+    Save-UpdateAttempt "USB/$($plan.KB)" $plan.KB Restart $kind $target
     Write-Note 'At the welcome screen press Shift+F10 and reopen RUN_WORKFLOW.cmd.' Cyan
     Start-FirstRestart
 }
@@ -147,6 +161,7 @@ function Invoke-FeatureRoute {
         if ($State.Phase -like 'Feature*') {
             if ($Context.Revision -lt 9550) { throw 'The enabled build is below the required baseline. Check Windows Update.' }
             Save-Checkpoint $State 'FeatureComplete' $Context
+            Sync-UsbHistory (Get-UpdateOs)
         }
         Write-Note '26H2 VERIFIED   Build 26300. No in-place upgrade or reseal needed.' Green
         Offer-PostUpdates $Context

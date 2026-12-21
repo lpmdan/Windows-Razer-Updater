@@ -1,0 +1,98 @@
+  WINDOWS 11 HOME    /    20 DECEMBER 2026    /    VM 9C3624E71A6B6071
+==========================================================================
+
+OUTCOME
+-------
+The ISO upgrade and rollback cleanup finished. The machine returned at
+26300.9550 with .NET 10.0.10011.1. The last cumulative update is UNVERIFIED.
+Before handoff, check the actual build, any pending restart and the final
+online scan. No evidence here establishes that the unit is fully updated.
+
+Evidence covers all six logs in LOGS\9C3624E71A6B6071. Times below are
+the guest's clock. No CBS, DISM, Panther, Windows Update event log or
+post-interruption receipt was supplied. The last visible event cannot
+identify the root cause of the delay. Original logs have been preserved.
+
+TIMELINE
+--------
+16:21:46   First OOBE. Core 22000.1 with 41.6 GB free. The ISO was staged
+           with Dynamic Update disabled. Setup's first reading of 34%
+           fell to 15%, then climbed to 88%. Setup returned 0 at 16:41:38
+           after 19m34s and saved Desktop. A percentage was never used
+           as a completion signal.
+
+16:48:04   Core 26H2 26300.9457. Windows.old was present. The recorded
+           temporary profile had a machine suffix. At 16:48:22 the launcher
+           saved Audit and started Sysprep. Its exit was not logged before
+           the reboot. The next log confirms the requested Audit desktop.
+
+16:49:24   Built-in Administrator in Audit. After the idle Sysprep dialog
+           cleared, Windows removed the recorded unloaded profile and old
+           account, then verified removal. The kit saved Oobe. Sysprep
+           /oobe returned 0 at 16:50:05. The operator observed the automatic
+           launch here. Plan for manual launches on the two other screens.
+
+16:52:40   New OOBE, expected replacement account. Automatic cleanup took
+           6s. The Previous Installations preset then took 17m01s. Both
+           returned 0. The checkpoint was updated, rollback and staging
+           folders were verified gone and Complete was saved at 17:09:54.
+           The log had periodic heartbeats but no cleanup percentages.
+           It cannot prove when the dialog hit 100% or what woke it up.
+           The operator approved the integrated update pass.
+
+17:09:55   Four online results succeeded across two batches. KB5007651
+           advanced from 10.0.29628.1000 to 10.0.29700.1004. The other
+           two results were Defender KB2267602 and KB4052623. The early
+           scan deferred KB890830 v5.148, KB5137299 and KB5143579.
+           DISM installed the September baseline KB5124010 and .NET
+           KB5137299 together in 11m26s, including over four minutes at
+           1% during installation. The final code was 3010 (0x00000BC2),
+           a successful operation requiring restart. Restart was deferred.
+
+17:35:33   The next run verified the previous receipt, Windows 26300.9550
+           and .NET 10.0.10011.1. It hashed the .NET MSU to identify its
+           target and skipped installation. KB5043080 is an adjacent
+           checkpoint in both Windows sets. Hashing it twice does not
+           indicate two installations. The stack KB5135565 returned 0
+           in 6s and passed the installed-version guard. DISM started
+           KB5143899 at 17:35:45. Unpacking reached 20% at 17:37:02.
+           There was a 3m40s gap, then several readings arrived together
+           at 17:40:42, ending at 100% unpacked. The final heartbeat at
+           17:44:47 was 9m01s into the recorded operation, 4m05s after
+           unpacking reached 100%. No installation result, restart receipt
+           for this KB or final online scan followed in the supplied logs.
+           The operator reported restarting manually. There is no recorded
+           DISM error code for this attempt.
+
+WHAT TO CHECK AFTER THAT RESTART
+--------------------------------
+1. Leave AC connected. Let Windows finish servicing. At the country screen
+   use Shift+F10 and run E:\POST_UPDATES.cmd status with the actual drive
+   letter. For a folder, use "E:\FINAL BUILD\POST_UPDATES.cmd" status.
+   Allow any required normal restart before trying to install again.
+2. On 26H2, build 26300.10253 or newer satisfies this USB's Windows target.
+   KB5143899 supersedes the screenshot's KB5143579 (26300.10251). Do not
+   layer the older update over the newer one. If below target and no
+   installer is active, inspect %WINDIR%\Logs\CBS\CBS.log and
+   %WINDIR%\Logs\DISM\dism.log. Use option 5, W for a confirmed USB retry.
+   Use UPDATE_USB.cmd option 4 first if the media needs to be refreshed.
+3. Confirm the installed .NET version is 10.0.10011.1 or newer. Resume
+   Windows Update if paused and run POST_UPDATES.cmd option 2. Check the
+   online MSRT offer (KB890830), review remaining software and repeat the
+   scan after any restarts. The screenshot shows both downloads in progress.
+4. Verify activation on a licensed unit. The original run predates the
+   activation feature. Finish with a responsive welcome screen and no
+   pending restart. Preserve the unit's STATE and LOGS for troubleshooting.
+
+The earlier 24H2 VM in VALIDATION.txt needed 18m17s for this cumulative
+package. That was a different run. Allow time for the present job and
+check servicing activity before intervening. Never reboot based on a timer.
+
+MICROSOFT REFERENCES
+--------------------
+https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=81212b30-5f54-4b3f-8131-49f1625db979
+https://support.microsoft.com/en-us/servicing/os/windows-11/2026/12/kb5143899-windows-11-24h2-25h2-26h2-update
+https://support.microsoft.com/en-us/servicing/os/windows/2021/01/remove-specific-prevalent-malware-with-windows-malicious-software-removal-tool-kb890830
+https://www.microsoft.com/en-us/software-download/windows11
+https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nf-wuapi-iautomaticupdates-pause
+https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/pause-updates-in-windows

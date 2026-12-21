@@ -45,7 +45,7 @@ function Invoke-DebugStage {
             $question = 'Delete that account and unloaded profile, then restart to OOBE?'
         }
         4 {
-            Write-Note 'Verify the new OOBE responds with no password prompt. No stored SID comparison.' Yellow
+            Write-Note 'Verify the new OOBE responds. No stored SID comparison.' Yellow
             Write-Note 'Windows.old and rollback will be permanently lost. No account will be removed.' Yellow
             $question = 'At the working welcome screen, run permanent cleanup?'
         }

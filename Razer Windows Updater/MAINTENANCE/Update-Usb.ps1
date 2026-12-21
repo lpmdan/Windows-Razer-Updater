@@ -13,6 +13,7 @@ $script:MaintenanceLog = $null
 . "$PSScriptRoot\Transfer.ps1"
 . "$PSScriptRoot\Store.ps1"
 . "$PSScriptRoot\Check.ps1"
+. "$PSScriptRoot\Iso.ps1"
 
 function Write-UpdateLog {
     param([string]$Text)
@@ -40,16 +41,51 @@ function Open-MaintenanceLog {
     Write-UpdateLog "---- $Mode ----"
 }
 
+function Get-KitCacheState {
+    param($Set)
+    # Fast presence check. Hash verification is explicit and can take minutes.
+    try {
+        $dir = Join-Path $script:PackageRoot $Set.Directory
+        Assert-KitPath $dir
+        if (![IO.Directory]::Exists($dir)) { return 'MISSING' }
+        $items = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)
+        foreach ($file in $Set.Files) {
+            $path = Join-Path $dir $file.File
+            Assert-KitPath $path
+            if (![IO.File]::Exists($path)) { return 'MISSING' }
+            if ([IO.FileInfo]::new($path).Length -ne $file.SizeBytes) { return 'INCOMPLETE' }
+        }
+        if ($items.Count -ne $Set.Files.Count) { return 'EXTRA FILES' }
+        return 'PRESENT'
+    } catch { return 'CHECK PATH' }
+}
+
 function Show-ReleaseReport {
     param($Current,$Report)
-    $labels = @{Windows='Windows fixes'; DotNet='.NET Framework'}
-    foreach ($kind in 'Windows','DotNet') {
-        $saved = if ($kind -eq 'Windows') { $Current.Cumulative } else { $Current.DotNet }
+    $labels = @{Windows='Windows fixes'; DotNet='.NET Framework'; Baseline='Preparation'}
+    foreach ($kind in 'Windows','DotNet','Baseline') {
+        $saved = if ($kind -eq 'Windows') { $Current.Cumulative } else { $Current.$kind }
+        $state = Get-KitCacheState $saved
+        $id = $saved.KB
+        if ($kind -eq 'Windows') { $id += " / $($Current.Build).$($saved.Revision)" }
         $offer = $Report.Changes | Where-Object Kind -eq $kind
-        if ($offer) { Write-KitField $labels[$kind] "$($saved.Date)  ->  $($offer.Date)    NEW" Yellow }
-        elseif ($Report) { Write-KitField $labels[$kind] "$($saved.Date)                  CURRENT" Green }
-        else { Write-KitField $labels[$kind] "$($saved.Date)                  OFFLINE" Yellow }
+        if ($offer) { Write-KitField $labels[$kind] "$id  $state  -> NEW $($offer.KB)" Yellow }
+        elseif ($state -ne 'PRESENT') { Write-KitField $labels[$kind] "$id  $state  /  see 2 or 4" Yellow }
+        elseif ($kind -eq 'Baseline') { Write-KitField $labels[$kind] "$id  PRESENT  /  fixed" }
+        elseif ($Report) { Write-KitField $labels[$kind] "$id  PRESENT  /  current" Green }
+        else { Write-KitField $labels[$kind] "$id  PRESENT  /  offline" Yellow }
     }
+    if ($Report.Security) {
+        $security = $Report.Security
+        $status = if ($Current.Cumulative.Revision -gt $security.Revision) { 'USB targets a newer build' }
+                  elseif ($Current.Cumulative.KB -eq $security.KB) { 'USB target' }
+                  else { 'check release details' }
+        Write-KitField 'Security release' "$($security.KB) / $($Current.Build).$($security.Revision)  $status"
+    }
+    if ([IO.File]::Exists((Join-Path $script:PackageRoot 'Packages.pending.json'))) {
+        Write-KitField 'Previous attempt' 'Transfer pending. Retry the same menu action.' Yellow
+    }
+    Write-Host '  PRESENT checks names and sizes. Choose 2 to verify file hashes.' -ForegroundColor Gray
     $free = Get-KitFreeBytes $script:PackageRoot
     Write-KitField 'Kit drive free' ('{0:N2} GiB' -f ($free/1GB))
     if ($Report.Changes.Count) {
@@ -66,6 +102,7 @@ function Show-ReleaseDetails {
         Write-KitField $name "$($set.KB)   /   $($set.Date)"
     }
     foreach ($offer in $Report.Changes) { Write-KitField 'Offered by Microsoft' "$($offer.KB)   /   $($offer.Date)" Yellow }
+    Write-KitHint 'KB890830 (MSRT) changes version. Open POST_UPDATES.cmd and choose 2 for online review.'
     Write-KitRule
 }
 
@@ -91,16 +128,56 @@ function Invoke-KitRefresh {
         $Report = Get-ReleaseReport $current $script:DailyFile
     }
     if (!$Report.Changes.Count) {
-        Write-KitHint 'No newer Windows or .NET packages were found.'
+        Show-ReleaseReport $current $Report
+        Write-KitHint 'No newer Windows or .NET packages found. Use menu 4 to download the saved versions again.'
         return
     }
     Write-KitHint 'Keep the USB connected. The current files stay active during download.'
     Sync-KitPackages $script:PackageRoot $current $Report.Changes
     $active = Get-KitInventory $script:PackageRoot
     $complete = New-ReleaseReport $active @()
+    $complete.Security = $Report.Security
     Save-ReleaseReport $script:DailyFile $complete
     Show-ReleaseReport $active $complete
     Write-KitHint 'Refresh complete. New packages verified and old files retired.'
+}
+
+function Invoke-KitRedownload {
+    param($Current)
+    Write-KitHint 'Keep the same versions. Use option 1 on the main menu for newer releases.'
+    Write-KitChoice '1' 'Windows' $Current.Cumulative.KB
+    Write-KitChoice '2' '.NET Framework' $Current.DotNet.KB
+    Write-KitChoice '3' 'Both monthly sets' 'Windows + .NET Framework'
+    Write-KitChoice '4' 'Preparation only' $Current.Baseline.KB
+    $choice = Read-Host '  Choose 1-4 or press Enter to cancel'
+    $names = switch ($choice) {
+        '1' { 'Cumulative' }
+        '2' { 'DotNet' }
+        '3' { 'Cumulative'; 'DotNet' }
+        '4' { 'Baseline' }
+        default { return }
+    }
+    $size = 0L
+    $kbs = foreach ($name in $names) {
+        $saved = $Current.$name
+        $state = Get-KitCacheState $saved
+        if ($state -eq 'PRESENT') { $state = 'ALREADY ON USB' }
+        Write-KitField $saved.KB "$state  /  $($saved.Date)" Yellow
+        foreach ($file in $saved.Files) { $size += [long]$file.SizeBytes }
+        $saved.KB
+    }
+    $label = $kbs -join ' + '
+    Write-KitField 'Up to' ('{0:N0} MiB including checkpoints' -f ($size / 1MB)) Yellow
+    Write-KitHint 'This replaces the USB files after verification. It does not reinstall Windows updates.'
+    if (!(Read-KitYes "Download $label again and replace these files?")) {
+        Write-UpdateLog "Redownload declined for $label."
+        Write-KitHint 'Cancelled. Kept existing files.'
+        return
+    }
+    Write-UpdateLog "Redownload approved for $label."
+    Repair-KitCommit $script:PackageRoot
+    Restore-KitPackages $script:PackageRoot $Current $names
+    Write-KitHint "$label verified and active on this USB."
 }
 
 function Read-RefreshChoice {
@@ -125,6 +202,12 @@ function Read-RefreshChoice {
 
 function Invoke-DailyCheck {
     param($Current)
+    foreach ($name in 'Cumulative','DotNet') {
+        $saved = $Current.$name
+        $state = Get-KitCacheState $saved
+        if ($state -eq 'PRESENT') { Write-KitField 'On USB' "$($saved.KB)  /  $($saved.Date)" }
+        else { Write-KitField 'USB file check' "$($saved.KB)  $state  /  UPDATE_USB.cmd, option 4" Yellow }
+    }
     if (!(Test-UpdateNetwork)) {
         $saved = Read-RecentCheck $script:DailyFile $Current
         if ($saved.Changes.Count) {
@@ -161,6 +244,7 @@ function Invoke-DailyCheck {
 }
 
 function Invoke-Maintenance {
+    $kitRoot = Split-Path -Parent $script:PackageRoot
     $current = Get-KitInventory $script:PackageRoot
     Write-UpdateLog "Active Windows $($current.Cumulative.KB) / .NET $($current.DotNet.KB)"
     if ($Mode -eq 'Daily') { Invoke-DailyCheck $current; return }
@@ -168,13 +252,12 @@ function Invoke-Maintenance {
     if ($Mode -eq 'Demo') {
         Write-KitHint 'Preview only. Simulated dates and download size.'
         $sample = [pscustomobject]@{Changes=@([pscustomobject]@{
-            Kind='Windows'; Date=([datetime]::Parse($current.Cumulative.Date).AddMonths(1).ToString('yyyy-MM-dd'))
+            Kind='Windows'; KB='KB0000000'; Date=([datetime]::Parse($current.Cumulative.Date).AddMonths(1).ToString('yyyy-MM-dd'))
             SizeBytes=5GB
         })}
         Show-ReleaseReport $current $sample
         Write-KitRule
-        Write-KitChoice '1' 'Refresh USB' 'Download and replace old packages'
-        Write-KitChoice '2' 'Verify files' 'Check every stored update'
+        Show-MaintenanceChoices
         Show-UpdateDemo
         return
     }
@@ -188,24 +271,33 @@ function Invoke-Maintenance {
         Write-Host '  Catalog check unavailable. Check the network or try again later.' -ForegroundColor Yellow
     }
     Show-ReleaseReport $current $report
+    Show-IsoCache -Root $kitRoot
     Write-KitRule
     if ($Mode -eq 'Check') { Show-ReleaseDetails $current $report; return }
-    Write-KitChoice '1' 'Refresh USB' 'Download and replace old packages'
-    Write-KitChoice '2' 'Verify files' 'Check every stored update'
-    Write-KitChoice '3' 'View details' 'Show update numbers'
+    Show-MaintenanceChoices
     Write-KitRule
     if ($report.Changes.Count) { Write-KitHint 'Choose 1 to bring this kit up to date.' }
-    elseif ($report) { Write-KitHint 'No newer packages found.' }
+    elseif ($report) { Write-KitHint 'No newer packages found. Choose 4 to download the same KBs again.' }
     else { Write-KitHint 'Choose 1 to retry or 2 to check the current files.' }
     Write-Host '  Updates this kit only. Nothing installs on the laptop.' -ForegroundColor Gray
     do {
-        $choice = Read-Host '  Choose 1-3 or press Enter to close'
+        $choice = Read-Host '  Choose 1-5 or press Enter to close'
         switch ($choice) {
             '1' { Invoke-KitRefresh $report }
             '2' { Test-ActivePackages $current }
             '3' { Show-ReleaseDetails $current $report }
+            '4' { Invoke-KitRedownload $current }
+            '5' { Invoke-IsoRefresh -Root $kitRoot }
         }
     } while ($choice -eq '3')
+}
+
+function Show-MaintenanceChoices {
+    Write-KitChoice '1' 'Refresh USB' 'Download newer Windows and .NET fixes'
+    Write-KitChoice '2' 'Verify updates' 'Check stored KBs and prerequisites'
+    Write-KitChoice '3' 'View details' 'Show update numbers and dates'
+    Write-KitChoice '4' 'Re-download KBs' 'Replace selected sets at the same version'
+    Write-KitChoice '5' 'Refresh ISO' 'Review and replace the setup image'
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

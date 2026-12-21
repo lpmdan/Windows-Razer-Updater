@@ -89,8 +89,9 @@ function Show-Demo {
     Write-Host '  PREVIEW   Simulated readings only. No Windows actions or USB writes.' -ForegroundColor Yellow
     Show-Stage 1 'In-place upgrade  /  quiet setup' 'Wait through all restarts for the defaultuser0 desktop.'
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    for ($i = 0; $i -lt 56; $i++) {
-        $percent = if ($i -ge 16) { [int](($i - 16) * 100 / 39) }
+    # Show a complete pass, including the tail leaving the right edge.
+    for ($i = 0; $i -lt 62; $i++) {
+        $percent = if ($i -ge 41) { ($i - 41) * 5 }
         Show-Meter $i $timer.Elapsed 'Setup demo' $percent
         Start-Sleep -Milliseconds 90
     }

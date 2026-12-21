@@ -31,8 +31,63 @@ function Get-UpgradeLeftovers {
 
 function Invoke-DiskCleanup {
     param([string]$Options)
-    $code = Invoke-BenchProcess "$env:SystemRoot\System32\cleanmgr.exe" $Options 'Disk Cleanup'
+    $savedInput = Suspend-KitQuickEdit
+    try {
+        $code = Invoke-BenchProcess "$env:SystemRoot\System32\cleanmgr.exe" $Options 'Disk Cleanup'
+    } finally { Restore-KitQuickEdit $savedInput }
     if ($code -ne 0) { throw ('Disk Cleanup returned 0x{0:X8}. Check the remaining files and retry at final OOBE.' -f $code) }
+}
+
+function Request-CleanupRedraw {
+    param([int]$ProcessId)
+    # cleanmgr may have a hidden or owned progress dialog, so MainWindowHandle
+    # can be zero. Queue a no-op and invalidate only its own windows. No
+    # synchronous send, focus change, simulated input or dialog acceptance.
+    if (!('Bench.CleanupDisplay' -as [type])) {
+        Add-Type -Namespace Bench -Name CleanupDisplay -MemberDefinition @'
+private delegate bool WindowCallback(IntPtr window, IntPtr context);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool EnumWindows(WindowCallback callback, IntPtr context);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
+public static int Refresh(int processId) {
+    int count = 0;
+    if (processId <= 0) return 0;
+    EnumWindows(delegate(IntPtr window, IntPtr unused) {
+        int owner;
+        if (GetWindowThreadProcessId(window, out owner) != 0 && owner == processId) {
+            PostMessageW(window, 0, IntPtr.Zero, IntPtr.Zero); // WM_NULL
+            // RDW_INVALIDATE | RDW_ALLCHILDREN, without RDW_UPDATENOW.
+            if (RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, 0x81)) count++;
+        }
+        return true;
+    }, IntPtr.Zero);
+    return count;
+}
+'@ -ErrorAction Stop
+    }
+    return [Bench.CleanupDisplay]::Refresh($ProcessId)
+}
+
+function Update-CleanupDisplay {
+    param($Watch, [long]$ElapsedMs)
+    if ($ElapsedMs -lt $Watch.NextMs) { return }
+    $Watch.NextMs = $ElapsedMs + 30000
+    try {
+        $child = $Watch.Process
+        if (!$child -or $child.HasExited -or $child.ProcessName -ne 'cleanmgr') {
+            Write-Trace 'Disk Cleanup refresh skipped. Still waiting for the process tree.'
+            return
+        }
+        $count = Request-CleanupRedraw $child.Id
+        Write-Trace "Disk Cleanup refresh requested for $count window(s) of PID $($child.Id). Waiting for Windows."
+    } catch {
+        Write-Trace "Disk Cleanup refresh unavailable. Still waiting for Windows. $($_.Exception.Message)"
+    }
 }
 
 function Get-CleanupDrives {
@@ -125,6 +180,7 @@ function Invoke-UpgradeCleanup {
     $left = @(Get-UpgradeLeftovers)
     if (!$left.Count) { Write-Note 'Upgrade folders are already gone.'; return }
     Write-Note ("Cleaning {0} on {1}" -f ($left -join ', '),$env:SystemDrive)
+    Write-Note 'Disk Cleanup refreshes every 30 seconds when possible. Even at 100%, wait for folder verification.' Cyan
     Invoke-DiskCleanup "/d $env:SystemDrive /autoclean"
     $left = @(Get-UpgradeLeftovers)
     if ($left.Count) { Invoke-PreviousInstallCleanup $left $Context $State }

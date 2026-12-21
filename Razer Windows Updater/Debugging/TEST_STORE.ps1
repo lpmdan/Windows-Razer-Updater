@@ -30,6 +30,7 @@ function Write-UpdateLog { param($Text) $script:lab.Log += $Text }
 function Get-KitFreeBytes { param($Root) return $script:lab.Free }
 function Test-NewRelease { param($Offer, $Inventory) return $true }
 function Get-CatalogPackages { param($Candidate) return $Candidate.Files }
+function Get-SavedCatalogFiles { param($Name,$Set) return $Set.Files }
 function Get-FixtureBytes { param($KB) return ,([Text.Encoding]::ASCII.GetBytes("test payload $KB")) }
 function Receive-KitPackage {
     param($Package, [string]$Destination)
@@ -233,6 +234,43 @@ try {
         [IO.Path]::GetFileName((Test-PackageSet $fixture 'DotNet')) -eq $revisedNet.Files[0].File) 'Reissued packages activate without stale files beside them'
     Check ((Test-PackageSet $fixture 'Baseline') -eq $baselinePath -and [IO.File]::GetLastWriteTimeUtc($baselinePath) -eq $baselineStamp) 'Preparation files remain verified and untouched across all refreshes'
     Check ([IO.File]::Exists($note) -and [bool]($script:lab.Log -match 'Retired ')) 'Retired packages are logged and unrelated files still survive'
+
+    # Exercise same-version recovery on an already versioned kit.
+    $current = Get-KitInventory $fixture
+    $before = (Get-FileHash -LiteralPath $list).Hash
+    $healthy = Test-PackageSet $fixture 'Cumulative'
+    $missing = Test-PackageSet $fixture 'DotNet'
+    [IO.File]::Delete($missing)
+    $script:lab.Interrupt = $current.DotNet.KB
+    Expect-StoreStop { Restore-KitPackages $fixture $current @('Cumulative','DotNet') } 'Simulated interruption'
+    $planned = Read-KitInventoryFile $pending
+    Check ($planned.Cumulative.Directory -eq "$($current.Cumulative.Directory)-Repair" -and
+        (Get-FileHash -LiteralPath $list).Hash -eq $before -and [IO.File]::Exists($healthy)) 'Redownload uses separate storage and cannot retire a healthy file during an interruption'
+    $script:lab.Interrupt = ''
+    $script:lab.Corrupt = $current.DotNet.KB
+    Expect-StoreStop { Restore-KitPackages $fixture $current @('Cumulative','DotNet') } 'damaged or incomplete'
+    Check ([IO.File]::Exists($healthy) -and (Get-FileHash -LiteralPath $list).Hash -eq $before) 'Bad downloaded data leaves the same-version inventory active'
+    $script:lab.Corrupt = ''
+    Restore-KitPackages $fixture $current @('Cumulative','DotNet')
+    $recovered = Get-KitInventory $fixture
+    Check ($recovered.Cumulative.KB -eq $current.Cumulative.KB -and $recovered.DotNet.KB -eq $current.DotNet.KB -and
+        (Test-PackageSet $fixture 'DotNet') -ne $missing -and ![IO.File]::Exists($healthy)) 'Missing .NET restored together with Windows without advancing either release'
+    $keepNet = Test-PackageSet $fixture 'DotNet'
+    $script:lab.Written = @()
+    Restore-KitPackages $fixture $recovered @('Cumulative')
+    Check ((Test-PackageSet $fixture 'Cumulative') -eq $healthy -and (Test-PackageSet $fixture 'DotNet') -eq $keepNet -and
+        $script:lab.Written.Count -eq 1 -and $script:lab.Written[0] -eq $current.Cumulative.KB) 'A second explicit redownload replaces only the selected release'
+    [IO.File]::WriteAllText($baselinePath,'damaged')
+    $script:lab.Written = @()
+    Restore-KitPackages $fixture (Get-KitInventory $fixture) @('Baseline')
+    Check ((Test-PackageSet $fixture 'Baseline') -ne $baselinePath -and (Test-PackageSet $fixture 'Cumulative') -eq $healthy -and
+        $script:lab.Written.Count -eq 2 -and $checkpoint.KB -in $script:lab.Written) 'Baseline repair fetches the damaged preparation set and its own checkpoint without touching Windows'
+    $bad = Get-KitInventory $fixture
+    $bad.Baseline.Directory += '-Repair\..'
+    Expect-StoreStop { Assert-KitInventory $bad } 'Invalid package identity'
+    $bad = Get-KitInventory $fixture
+    $bad.Cumulative.KB = 'KB1000020'
+    Expect-StoreStop { Restore-KitPackages $fixture $bad @('Cumulative') } 'package list changed'
 } finally {
     $resolved = (Resolve-Path -LiteralPath $fixture -ErrorAction Stop).ProviderPath
     if ($resolved -ne $fixture -or [IO.Path]::GetDirectoryName($resolved) -ne $PSScriptRoot -or

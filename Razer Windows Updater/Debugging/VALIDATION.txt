@@ -1,0 +1,170 @@
+  ///  R A Z E R    /    VALIDATION RECORD                   2026-12-20 ET
+==========================================================================
+
+20 DECEMBER   /   CURRENT REVISION
+----------------------------------
+See VM_RUN_20261220.txt for the six-log review and next checks on the VM.
+Windows PowerShell 5.1.26100.10248 parsed 42 scripts with zero errors.
+RUN_TESTS.cmd passed 559 offline checks. RUN_TESTS.cmd live passed 573
+checks total, including those offline cases. Both returned 0.
+
+  Suite                       Offline       With live tests
+  Workflow                       124                   124
+  Feature                         60                    60
+  Updates                         76                    76
+  Session                         37                    37
+  Store                           47                    47
+  Maintenance                     33                    33
+  Progress                        18                    18
+  Online (simulated WUA)          26                    26
+  ISO (small local fixtures)      33                    33
+  Recovery                        29                    29
+  Activation (simulated)          15                    15
+  Catalog                         31                    33
+  Transfer                        30                    34
+  Live refresh                     -                     8
+
+Both launcher status commands returned 0. The supplied English x64 ISO
+matched Microsoft's SHA-256. All five stored MSUs and both platform files
+passed size and hash checks. Real Catalog metadata, a .NET download, large
+file ranges and resume were tested. A temporary kit successfully refreshed
+both monthly sets, then downloaded the same .NET version from Microsoft
+and verified and replaced only that set. The test exposed a PowerShell
+serialization issue with an empty .NET revision, now fixed and retested.
+
+The cleanup observer saw a running test process before exit. A hidden
+test window accepted the native redraw request. No key events were sent.
+No live setup, cleanup, licensing, WUA installation or restart was run
+for this revision. The full ISO transfer used simulated HTTP responses.
+Use VM_CHECKLIST.txt to exercise the real operations on a disposable unit,
+then confirm activation and driver behavior on licensed OEM hardware.
+
+EARLIER PILOT RESULTS   /   THROUGH 18 DECEMBER
+-----------------------------------------------
+
+SCOPE
+-----
+Razer fleet target is Windows 11 Home (Core). Verify on the actual F9
+images before release. These records distinguish the supplied Blade log
+from disposable VirtualBox tests. The writable guest kit used a separate
+partition instead of a physical USB drive. All deployment, account and
+servicing actions below were inside the disposable guests. Times exclude
+unattended gaps unless explicitly stated. Return 3010 (0x00000BC2) means
+restart required. It does not prove the package survived the next boot.
+
+BLADE 18   /   ORIGINAL WORKFLOW   /   17 DECEMBER
+-------------------------------------------------
+Source    LOGS\7B257B982616868E, eight original logs
+System    Windows Home 24H2 26100.3476 to 26H2 26300.9457 by ISO
+Duration  03:34:05 to 03:57:33, including transitions and cleanup
+          03:58:56 to 04:17:12, updates through the last restart advice
+
+Setup staged in 10m57s. The idle Sysprep dialog stopped a launch at
+03:50:10. Relaunch followed at 03:50:22. At the last OOBE both setup
+flags were clear. The old profile had a machine-name suffix. Disk Cleanup
+ran for 6s and 5m13s. The kit recorded Complete.
+
+The two large Windows updates took 3m41s and 3m04s in DISM. The intervals
+from their exits to the next launch were 4m12s and 3m50s. These gaps can
+include both boot and operator time. Separate file verification also cost
+time. The later online batch succeeded for KB5007651, KB890830, KB2267602
+and KB5137299. No later log proves the last restart completed.
+
+HOME VM   /   ENABLEMENT
+------------------------
+24H2 26100.4349 -> 26100.10253 -> 26H2 26300.10253
+
+  Repeat pass     KB5135565   10s       DISM 0
+                  KB5143899   18m17s    DISM 3010
+                  KB5121794   7s        DISM 3010
+                  KB5137299   53s       DISM 3010
+
+After the final restart, the VM showed the normal country screen, stack
+26100.10248.1.15, .NET 10.0.10011.1 and no pending restart. Reopening the
+update tool confirmed the receipt, skipped already current files and
+reported a one-second pass. The feature route did not reseal the machine
+or delete the temporary user. The earlier trial took 7s, 13m02s, 7s and
+48s respectively. That trial reached a blue recovery OOBE after several
+boots. The reason was not established. Both entry points were checked
+against that recovery screen and stopped. Package versions alone cannot
+establish handoff readiness.
+
+HOME VM   /   OFFLINE AND ONLINE UPDATES
+----------------------------------------
+A direct grouped DISM test on 26300.9457 supplied KB5124010 and KB5137299
+together. It returned 3010. The next boot showed 26300.9550 and .NET
+10.0.10011.1. The launcher skipped that .NET version, installed KB5135565
+in 7s, then KB5143899 in 9m07s. The following run verified 26300.10253.
+
+On 26300.10253, the first online trial installed three items in 3m18s.
+A driver scan found no eligible devices and installed nothing. A subsequent
+manual scan exposed two more software offers. Both installed in 1m06s
+including that scan. This motivated automatic rescanning in recommended mode.
+
+Repeated from the same starting VM with the new rescan behavior, one Y
+completed the following in 4m25s, with all five item results 0x00000000.
+
+  Round 1    36s search, KB5007651 10.0.29628.1000, KB890830 v5.148
+             and KB2267602 1.467.63.0
+  Round 2     6s search, KB5007651 10.0.29700.1004 and
+             KB4052623 4.18.26110.10
+  Round 3     5s search, no remaining eligible software
+
+Manual review and hardware selection are separate. No physical Razer
+drivers were tested. Online offerings, network time and policies vary.
+
+HOME VM   /   ISO AND ACCOUNT HANDOFF
+-------------------------------------
+Secure Boot guest, 26100.4349 to 26300.9457. Setup returned 0 in 15m42s
+before first restart. A technician completed the privacy screen. Windows
+queued servicing on the temporary desktop. A normal restart returned to
+the same account. The later one-retry guard
+for this situation was tested using simulated states.
+
+The temporary desktop SID ended in -1000. Sysprep /audit returned 0 in
+7s. In Audit Mode the signed-in built-in Administrator had RID 500. The
+old, unloaded defaultuser0.DESKTOP-P7QG0ST profile and account were
+removed through Windows and verified absent. Sysprep /oobe returned 0 in
+12s. The replacement account ended in -1001. Both old setup flags were
+zero. OOBEComplete returned false and the toolkit recognized OOBE. The
+normal country screen responded. N preserved rollback and checkpoint.
+On relaunch Y completed cleanup in 9s plus 8m03s. Windows.old and Setup
+staging were gone. Checkpoint Complete, preset 0, no restart pending.
+
+This was a successful handoff with manual relaunches.
+The replacement account must remain intact. Do not clear
+Windows setup flags, force profile removal or reseal a deployed PC.
+
+VirtualBox occasionally stalled in virtual firmware during restart. Cold
+starts were needed for some trials. Those have verified resulting builds
+but cannot establish unattended reliability or total physical elapsed time.
+
+STARTUP AND REFRESH
+-------------------
+A logon task remained queued in OOBE and Audit. A per-user RunOnce marker
+also remained pending at OOBE. On an additional Audit boot, harmless
+RunOnce and Startup markers fired. These observations do not prove the
+new ISO helper runs through Setup. Use Shift+F10 at welcome screens and
+manually reopen the launcher as administrator on either desktop if needed.
+
+A real Windows console with two simulated new Catalog entries exercised
+the timed notice. With no input it skipped in 12.123s. A second same-day
+check took 0.037s. No refresh started. Separately, the live refresh tests
+contacted Microsoft and verified downloads in a temporary kit.
+
+REGRESSION EVIDENCE
+-------------------
+An earlier full live run passed all nine suites, 364 checks including
+real Catalog, transfer and refresh checks. A later set of individual runs
+passed 121 workflow, 60 feature, 76 update, 37 session and 23 maintenance
+checks. These overlap the earlier suites. They are not additive, and the
+18 December build did not have a fresh full live run. The earlier USB verify
+command passed both fixed prerequisites and all five stored MSUs.
+
+At shutdown the final offline suite passed 408 checks. PowerShell parsed
+34 scripts without errors. Both read-only launcher commands returned 0.
+The repeat Home ISO pass stopped by request at 45% after 13m09s. The
+25H2 Professional image was applied only. 25H2 Home remains unverified.
+
+See ..\devlog.txt for final active-pass outcomes, outstanding validation
+and cleanup. See VM_CHECKLIST.txt for manual safeguards and references.

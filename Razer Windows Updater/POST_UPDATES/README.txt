@@ -7,7 +7,9 @@ Finish the upgrade and any Audit steps first. Do not make a customer account.
 QUICK START
 -----------
   After RUN_WORKFLOW.cmd verifies 26H2 or finishes ISO cleanup, answer Y
-  to the optional update question. The recommended pass starts directly.
+  to the optional update question. This starts the same recommended pass
+  as choosing Y in POST_UPDATES.cmd. Never start both windows. Both use the same unit
+  records and check the installed build and .NET package after restart.
 
   To start later or continue after a restart, press Shift+F10 and run
   E:\POST_UPDATES.cmd or "E:\FINAL BUILD\POST_UPDATES.cmd". Substitute
@@ -37,16 +39,21 @@ OPTIONS
 -------
   Y   Recommended. Use the USB and the configured Windows Update service.
       When a large local Windows package is due, the early online scan
-      selects only recognized security tools marked as needing no restart.
+      selects independent security tools, including KB890830 when Windows
+      allows it. A potential MSRT restart is checked before the USB batch.
       Other online offers wait for the full scan after Windows is current.
+      After a successful batch the tool looks for newly available versions.
+      It can install up to three batches with the same approval. It skips
+      repeat update IDs and stops scanning on a failure, required restart
+      or no further progress. Separate license terms still require approval.
       Offline, run eligible local updates and finish online later.
 
   1   USB Windows + .NET. Confirm with Y. Use the local batch without an
       online software scan. The optional USB refresh still appears if due.
 
-  2   Review online. Scan for remaining recommended software. Choose Y for
-      all listed software, or enter numbers such as 1,3 and confirm with Y.
-      Enter skips installation. Use this option for the final check.
+  2   Review online. Y installs all software in the current list and accepts
+      its terms. To pick a subset, enter numbers such as 1,3 and confirm
+      with Y. Enter alone skips installation. This runs one scan only.
 
   3   Drivers. Choose individual device numbers only, then confirm with Y.
       Match the actual hardware. Skip uncertain offers and check Razer
@@ -54,6 +61,30 @@ OPTIONS
 
   4   USB .NET Framework 4.8.1 only. Confirm with Y. This update changes a
       servicing package version, so the Windows build number can stay put.
+
+  5   Retry or reinstall. Choose W for the next eligible Windows package
+      or D for .NET. Inspect the previous result, then confirm with Y.
+      If the target is already installed, the kit asks explicitly before
+      submitting it again. Enter cancels. DISM may keep an installed copy.
+      The kit never uninstalls anything to force a reinstall or downgrade.
+      This option skips the daily refresh. Close the tool and choose
+      UPDATE_USB.cmd option 4 first if you want fresh KB files.
+
+  After a power loss let Windows settle. Check POST_UPDATES.cmd status.
+  Finish any required restart first. If a retry is offered after a prior
+  attempt, review the log, choose Y to retry or press Enter to stop.
+  The history records starts before submitting work and keeps prior
+  results after the restart receipt is retired. A target confirmation
+  means the required version or a newer version was found. It cannot
+  distinguish a reinstall from Windows retaining an installed version.
+  Older logs may provide evidence of an attempt without a result.
+  A damaged restart record or a .new file requires review before USB retry.
+
+  Online offers are checked by update ID and revision, with recent Windows
+  Update history and prior USB KBs also checked. Previously attempted
+  offers need another Y. A different revision can share a KB number.
+  Windows owns its online download cache. The kit leaves that cache intact.
+  KB890830 is a versioned online tool. Finish with option 2 after restarts.
 
 WHAT WINDOWS CAN COMBINE
 ------------------------
@@ -119,13 +150,20 @@ HOW THE MAIN LAUNCHER PREPARES 26H2
 
 PROGRESS AND RECOVERY
 ---------------------
-  A blue recovery screen, a password prompt or an unresponsive OOBE
+  For 0x800F081F on KB5143899, connect to Windows Update. Microsoft
+  reports that Windows can repair missing components automatically. Try
+  option 2 after repair. Keep CBS and DISM logs if the error repeats.
+
+  A blue recovery screen or an unresponsive OOBE
   blocks handoff. Stop kit work. Leave AC connected and follow the Windows
   recovery prompts on a network. Keep logs for the lead if it repeats.
 
   The timer tracks the current operation. BUSY means Windows has not
   provided a recent percentage. Unpacking can reach 100% before installation
-  begins. Look for the result and restart instructions. Do not unplug the
+  begins. DISM wait measures time since the last progress change. The
+  USB log includes the last phase and recent CBS and DISM file activity.
+  A long wait alone cannot establish a hang. Look for the result and
+  restart instructions. Do not unplug the
   USB, power off or close the window while servicing is active.
 
   If a file fails verification, other independent fixes may still run.
@@ -134,10 +172,11 @@ PROGRESS AND RECOVERY
   or create an account just to scan. A zero exit code alone is not proof
   that the machine has every update.
 
-  Keep LOGS\<unit>\*_updates.log and STATE\<unit>.updates.json, including
+  Keep STATE\<unit>.history.jsonl, LOGS\<unit>\*_updates.log and
+  STATE\<unit>.updates.json, including
   any interrupted .new file. This restart record is separate from the
   upgrade checkpoint. A missing target after a restart blocks automatic
-  reinstallation. Use option 2 and give the log to the lead. Check
+  reinstallation. Use option 2 to review or 5 for a confirmed retry. Check
   %WINDIR%\Logs\DISM\dism.log and %WINDIR%\Logs\CBS\CBS.log for errors.
 
 HANDOFF
@@ -146,7 +185,7 @@ HANDOFF
   eligible software updates. Check Windows Update for hardware drivers
   and Razer support for this model. Test Wi-Fi, graphics, audio and input.
   Confirm the welcome screen responds after booting without the USB. Stop
-  there. A password prompt, sign-in loop or missing desktop needs review.
+  there. Check unresolved servicing or activation warnings before handoff.
 
   POST_UPDATES.cmd status    Read OS, restart status and USB targets.
   POST_UPDATES.cmd verify    Verify all approved USB payloads. No install.

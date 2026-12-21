@@ -21,7 +21,7 @@ function Get-WindowsContext {
     $version = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $setup = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup'
     $status = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup\Status' -ErrorAction SilentlyContinue
-    $image = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State' -Name ImageState -ErrorAction SilentlyContinue
+    $image = Get-SetupImageState
     $audit = ($status.AuditBoot -in 1,8 -or $setup.AuditInProgress -eq 1 -or $image -match '_RESEAL_TO_AUDIT$')
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     $hosts = @(Get-Process -Name msoobe,CloudExperienceHost,CloudExperienceHostBroker,OOBE*,UserOOBEBroker -ErrorAction SilentlyContinue |

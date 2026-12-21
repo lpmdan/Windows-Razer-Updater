@@ -167,6 +167,9 @@ try {
     & {
         function Get-ItemProperty { [pscustomobject]@{} }
         Check (!(Get-RecoveryOobeFlag)) 'Missing optional recovery value is normal'
+        Check (!(Get-SetupImageState)) 'Missing optional ImageState still permits independent OOBE signals'
+        function Get-ItemProperty { [pscustomobject]@{ ImageState='IMAGE_STATE_SPECIALIZE_RESEAL_TO_AUDIT' } }
+        Check ((Get-SetupImageState) -match '_RESEAL_TO_AUDIT$') 'Reseal signal reaches the Audit check'
         function Get-ItemProperty { [pscustomobject]@{ RecoveryOOBEEnabled=1 } }
         Check (Get-RecoveryOobeFlag) 'Read active recovery marker'
     }
@@ -190,7 +193,7 @@ try {
             if ($line.Length -gt $width -or $line -match '[\r\n]') { throw "Meter wraps at width $width" }
         }
     }
-    Check ((Format-KitMeter 0 ([timespan]::Zero) 'Setup' $null 74) -match '~sSsSsSsSsS:>') 'Longer snake fits narrow and normal windows'
+    Check ((Format-KitMeter 12 ([timespan]::Zero) 'Setup' $null 74) -match '~sSsSsSsSsS:>') 'Longer snake fits narrow and normal windows'
 } finally {
     $full = [IO.Path]::GetFullPath($script:Root)
     $script:Root = $production

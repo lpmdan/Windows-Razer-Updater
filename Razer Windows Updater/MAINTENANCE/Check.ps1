@@ -60,11 +60,13 @@ function Get-LiveReleases {
 function New-ReleaseReport {
     param($Current, $Offers)
     $updates = @($Offers | Where-Object { Test-NewRelease $_ $Current })
+    $windows = $Offers | Where-Object Kind -eq 'Windows' | Select-Object -First 1
     return [pscustomobject]@{
         CheckedUtc=[DateTime]::UtcNow.Ticks
         CheckedDay=[DateTime]::Now.ToString('yyyy-MM-dd',[cultureinfo]::InvariantCulture)
         Prompted=$false
         Windows=$Current.Cumulative.KB; Framework=$Current.DotNet.KB
+        Security=$windows.Security
         Changes=$updates
     }
 }
@@ -110,6 +112,7 @@ function Get-ReleaseReport {
     $offers = @(Get-LiveReleases -TimeoutSec $budget)
     $report = New-ReleaseReport $Current $offers
     Write-UpdateLog "Catalog Windows $($offers[0].KB), .NET $($offers[1].KB). New packages: $($report.Changes.Count)."
+    if ($report.Security) { Write-UpdateLog "Latest Windows security row $($report.Security.KB) / 26300.$($report.Security.Revision)." }
     Save-ReleaseReport $Path $report
     return $report
 }

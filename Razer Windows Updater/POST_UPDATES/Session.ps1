@@ -1,3 +1,5 @@
+. "$PSScriptRoot\History.ps1"
+
 # A receipt records what to verify after a reboot. It cannot authorize an
 # installation, an account change or a restart. Never advance the setup state.
 function New-UpdateRun {
@@ -36,7 +38,7 @@ function Read-UpdateReceipt {
             ($receipt.DotNet -and (Get-InstalledPackageVersion DotNet) -lt [version]$receipt.DotNet)) {
             $script:Run.Blocked = $true
             Write-UpdateMessage 'One or more previous fixes did not register after restart.' Yellow
-            Write-UpdateMessage 'Skipping a repeat USB install. Use the online scan and review the log.' Yellow
+            Write-UpdateMessage 'Automatic repeat blocked. Check option 2 or use option 5 for a confirmed USB retry.' Yellow
             Write-UpdateLog "Expected revision $($receipt.Revision) / .NET $($receipt.DotNet) / stack $($receipt.Stack)"
             return
         }
@@ -107,5 +109,6 @@ function Get-PostContext {
         throw 'Finish setup and Audit first. Run RUN_WORKFLOW.cmd status to check the next step.'
     }
     if ($FromWorkflow -and (!$ExpectedUnit -or $ctx.BuildNumber -ne 26300)) { throw 'Cannot confirm the completed setup. Check status.' }
+    $script:Run.CompletedIso = $checkpoint.Phase -eq 'Complete' -and $ctx.Oobe -and !$ctx.OldWindows -and $ctx.BuildNumber -eq 26300
     return $ctx
 }

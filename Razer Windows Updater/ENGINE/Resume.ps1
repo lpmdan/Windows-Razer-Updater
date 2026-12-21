@@ -163,7 +163,11 @@ function Request-BenchResume {
         $text = New-ResumeText $r $sid $script:Root $Context.Unit $State.Phase $Stamp ([datetime]::UtcNow.AddHours(8).Ticks)
         Clear-BenchResume $Context.Unit
         Register-BenchReminder $r $text
-        Write-Note 'Next desktop will try to reopen the console. Allow PowerShell if prompted.' Green
+        if ($State.Phase -eq 'Audit') {
+            Write-Note 'Audit desktop may reopen the console. If absent, run RUN_WORKFLOW.cmd as administrator.' Green
+        } else {
+            Write-Note 'After personalization, open RUN_WORKFLOW.cmd as administrator unless step 2 is already open.' Yellow
+        }
     } catch {
         Write-Trace "Automatic console unavailable. $($_.Exception.Message)"
         Write-Note 'Open RUN_WORKFLOW.cmd manually at the next screen.' Yellow

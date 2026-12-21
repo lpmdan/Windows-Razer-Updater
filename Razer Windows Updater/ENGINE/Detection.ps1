@@ -14,6 +14,13 @@ public static extern bool OOBEComplete(out bool completed);
     return $null
 }
 
+function Get-SetupImageState {
+    # Get-ItemPropertyValue throws for an absent value in Windows PowerShell
+    # even with SilentlyContinue. OEM images can omit this optional signal.
+    $state = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State' -ErrorAction SilentlyContinue
+    return [string]$state.ImageState
+}
+
 function Get-RecoveryOobeFlag {
     # Observed on a real recovery welcome screen in our disposable VM.
     # This is an extra stop signal, never permission to advance a phase.

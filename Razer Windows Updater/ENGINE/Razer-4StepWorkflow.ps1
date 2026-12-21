@@ -19,6 +19,9 @@ $script:StatePath = $null
 . "$PSScriptRoot\..\POST_UPDATES\Platform.ps1"
 . "$PSScriptRoot\..\POST_UPDATES\Progress.ps1"
 . "$PSScriptRoot\..\POST_UPDATES\Cache.ps1"
+. "$PSScriptRoot\..\POST_UPDATES\History.ps1"
+. "$PSScriptRoot\Activation.ps1"
+. "$PSScriptRoot\..\MAINTENANCE\Iso.ps1"
 . "$PSScriptRoot\..\POST_UPDATES\Status.ps1"
 
 function Write-UpdateLog { param([string]$Text) Write-Trace $Text }
@@ -26,6 +29,8 @@ function Write-UpdateLog { param([string]$Text) Write-Trace $Text }
 function Offer-PostUpdates {
     param($Context)
     Write-KitRule
+    Show-UpdateHistory
+    Write-Note 'This is the same pass as choosing Y in POST_UPDATES.cmd. Both use this unit history.' Cyan
     Write-Note 'OPTIONAL   Install applicable USB fixes and check online for remaining software.'
     Write-Note 'Y accepts applicable update terms. Drivers stay manual. Restarts are offered.'
     Write-Note 'First check of the day may offer a longer USB refresh. N skips it.'
@@ -46,14 +51,23 @@ function Invoke-Upgrade {
     $iso = Get-MediaFile
     Write-Note ('MEDIA  {0}   {1:N2} GB' -f $iso.Name, ($iso.Length / 1GB)) White
     Write-Note 'Connect AC power. Leave the USB attached. Windows will restart.'
-    Write-Note 'Accept personalization if prompted. Wait for the defaultuser0 desktop.'
-    Write-Note 'If this console does not reopen, run RUN_WORKFLOW.cmd as administrator.'
+    Write-Note 'MANUAL STEP   Finish personalization. At the defaultuser0 desktop open this USB.' Yellow
+    Write-Note 'Right-click RUN_WORKFLOW.cmd > Run as administrator for step 2. Use one window only.' Yellow
+    Write-Note 'After Audit, at the final OOBE press Shift+F10 and run RUN_WORKFLOW.cmd again.' Cyan
+    Write-Note 'ISO already on this USB. For a fresh verified copy cancel and use UPDATE_USB.cmd option 5.'
     Write-Note 'Y accepts the Microsoft license terms and starts the in-place upgrade.' Yellow
     $manualWelcome = !$Context.Oobe
     if ($manualWelcome) { Write-Note 'Welcome screen unconfirmed. Continue only at the first Windows OOBE.' Yellow }
+    if ($State.Phase -eq 'SetupFailed' -and !(Confirm-Step 'Setup was attempted before. Have you resolved the error and want to retry?')) { return }
     if (!(Confirm-Step 'At the first welcome screen, start Windows Setup and restart?')) { return }
     Assert-UpdateIdle
     try {
+        if ($iso.Name -eq (Get-ApprovedIso).Name) {
+            Write-Note 'Checking the approved English x64 ISO before Setup...'
+            if (!(Test-ApprovedIso (Get-IsoCachePath $script:Root) (Get-ApprovedIso))) {
+                throw 'ISO size or SHA-256 mismatch. Use UPDATE_USB.cmd option 5 to restore the approved media.'
+            }
+        }
         Write-Note 'Preparing the virtual DVD...'
         $path = Open-SetupMedia $iso.FullName
         $Context = Confirm-Screen $Context $State -AllowMissingOobe:$manualWelcome
@@ -98,8 +112,7 @@ function Invoke-DesktopRestart {
     }
     Write-Note 'Windows needs a normal restart before Audit Mode. Keep AC and USB connected.' Yellow
     Write-Note 'Your place is saved. No account or rollback files will be removed.'
-    Write-Note 'After Windows finishes, return to this desktop. Reopen as administrator if needed.'
-    Write-Note 'Stop if a password is requested. Never guess a defaultuser0 password.' Yellow
+    Write-Note 'After Windows finishes, right-click RUN_WORKFLOW.cmd > Run as administrator on this desktop.' Yellow
     if (!(Confirm-Step 'On the temporary desktop, restart to finish Windows servicing?')) { return }
     $now = Confirm-Screen $Context $State
     if (!(Test-RestartNeeded)) { Write-Note 'The restart cleared. Reopen RUN_WORKFLOW.cmd to enter Audit Mode.' Green; return }
@@ -140,6 +153,7 @@ function Invoke-Checkpoint {
             ($Context.DesktopSid -eq $Context.TempSid -or (!$Context.DesktopSid -and $Context.Oobe))
         if ($factory -and !$Context.Audit -and !$Context.OldWindows -and (Get-UpgradeRoute $Context) -eq 'Current' -and
             $Context.TokenSid -in $Context.TempSid,'S-1-5-18') {
+            if (!(Test-UpdateBusy) -and !(Test-RestartNeeded)) { Invoke-BenchActivation }
             Offer-PostUpdates $Context
         } else {
             Write-KitHint 'Use POST_UPDATES.cmd at the welcome screen to finish any updates.'
@@ -174,7 +188,9 @@ function Invoke-Checkpoint {
             Show-Stage 3 'Remove the old defaultuser0' 'Wait for the first OOBE screen, then press Shift+F10.'
             Write-Note 'This removes the old account and its unloaded profile.' Yellow
             Write-Note 'Windows will restart directly into OOBE.'
-            Write-Note 'At the new welcome screen press Shift+F10 and run RUN_WORKFLOW.cmd.'
+            Write-Note 'MANUAL STEP   At the final country/language screen press Shift+F10.' Yellow
+            Write-Note 'Check the USB letter with dir E:\ and run E:\RUN_WORKFLOW.cmd for step 4.' Yellow
+            Write-Note 'If the kit is in a folder use "E:\FINAL BUILD\RUN_WORKFLOW.cmd". Replace E as needed.'
             if (!(Confirm-Step 'Remove only the recorded defaultuser0 and restart to OOBE?')) { return }
             $Context = Confirm-Screen $Context $State
             Assert-ResealReady $Context
@@ -187,12 +203,14 @@ function Invoke-Checkpoint {
             Assert-OldUserGone $State.OldSid
             Write-Note 'A replacement defaultuser0 exists. Windows owns this new account.' Green
             if ($manualFinal) { Write-Note 'Windows did not confirm OOBE. Verify the visible welcome screen yourself.' Yellow }
-            Write-Note 'Confirm the region or language screen responds, with no password prompt.' Yellow
+            Write-Note 'Confirm the region or language screen responds.' Yellow
             Write-Note 'Y permanently deletes Windows.old, previous files and rollback.' Yellow
+            Write-Note 'If connected after cleanup, Windows will try activation and check its license.'
             if (!(Confirm-Step 'Is the final Windows welcome screen working and safe to clean?')) { return }
             $Context = Confirm-Screen $Context $State -AllowMissingOobe:$manualFinal
             Clear-UpgradeFiles $Context $State -AllowMissingOobe:$manualFinal
             Save-Checkpoint $State 'Complete' $Context
+            Invoke-BenchActivation
             Write-Note 'COMPLETE   Leave the laptop at the Windows welcome screen.' Green
             Offer-PostUpdates $Context
         }
@@ -237,6 +255,13 @@ function Invoke-Runner {
         Write-Host '  Read-only status. No changes made.' -ForegroundColor Cyan
         return
     }
+    Initialize-UpdateHistory $ctx
+    if (($state.Phase -notin 'Complete','FeatureComplete' -and (Get-UpgradeRoute $ctx) -ne 'Current') -or
+        $state.Phase -in 'Desktop','Audit','Oobe') {
+        Write-Note 'BENCH   Stay offline during Setup, Audit and cleanup to avoid background updates.' Yellow
+        Write-Note 'If connected, use Settings > Windows Update > Pause updates where available.'
+        Write-Note 'Resume updates there before the online pass. No Windows Update policy is changed.'
+    }
     try {
         Invoke-Checkpoint $ctx $state
     }
@@ -246,7 +271,7 @@ function Invoke-Runner {
         }
         if ($state.Phase -eq 'SysprepFailed') {
             Write-Note "See $env:SystemRoot\System32\Sysprep\Panther\setuperr.log" Yellow
-            Write-Note 'A failed reseal can leave Windows unable to sign in. Do not retry Sysprep.' Red
+            Write-Note 'Reseal failed. Do not retry Sysprep.' Red
             Write-Note 'After confirming failure with the lead, reset this bench unit and update normally.' Yellow
         }
         throw

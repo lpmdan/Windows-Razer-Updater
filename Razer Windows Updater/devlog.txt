@@ -1,0 +1,165 @@
+  ///  R A Z E R    /    USB WORKFLOW DEVELOPMENT LOG
+  20 December 2026   /   Indianapolis time
+==========================================================================
+
+20 DECEMBER   /   BENCH REVISION
+--------------------------------
+* The loader now travels left to right through the frame. Disk Cleanup
+  receives a targeted redraw about every 30 seconds. DISM logs the last
+  phase and servicing log activity during long waits.
+* Plan for manual launches after personalization and at final OOBE.
+  The Audit reminder opened on the reported VM. Activation and verification
+  now follow successful ISO cleanup when Internet access is detected.
+  Keep the early steps offline when background updates must be avoided.
+* Shared per-unit history covers both entry points. Confirm repeats and
+  use POST_UPDATES.cmd option 5 for a specific Windows or .NET retry.
+  UPDATE_USB.cmd option 4 refreshes saved KBs. Option 5 verifies or
+  replaces the approved English x64 ISO using a fresh Microsoft link.
+* See Debugging\VM_RUN_20261220.txt for the six-file review. The final
+  KB5143899 attempt lacks an exit code and post-restart confirmation.
+  The user-supplied logs and package payloads have been preserved.
+* Windows PowerShell 5.1 parsed 42 scripts. All 559 offline checks and
+  the expanded 573-check live suite passed. See Debugging\VALIDATION.txt
+  for coverage and the remaining on-device checks.
+
+18 DECEMBER   /   EARLIER WORK AND PILOT NOTES
+-----------------------------------------------
+
+PILOT BUILD   /   WINDOWS 11 HOME
+---------------------------------
+The fleet uses Home. Pro is outside the Razer acceptance scope. The
+existing edition checks also recognize some other SKUs. No edition
+conversion or license change is part of this workflow.
+
+First launch at the working welcome screen with Shift+F10. Use the
+actual USB letter and run RUN_WORKFLOW.cmd. Y then Enter approves the
+displayed step. N or Enter declines. Leave the USB and AC connected.
+Finish required personalization. If the console does not reopen, run
+the launcher as administrator on the expected desktop. After monthly
+restarts use POST_UPDATES.cmd. Check the final welcome screen and review
+hardware drivers in Windows Update and Razer support for the exact model.
+
+ACCOMPLISHED
+------------
+* Replaced the required command words with Y/N questions. Extended the
+  snake, added elapsed time and made actual installer progress distinct
+  from waiting. The console shows the next action and recovery advice.
+* Routed eligible x64 24H2 and 25H2 images through a prerequisite check
+  and KB5121794. An already prepared image needs only the switch. An
+  existing 26H2 image skips the feature change. The ISO path remains
+  available. Build and state checks protect the next step after restart.
+* Kept the supplied ISO and monthly sets. Added the verified Microsoft
+  enablement MSU and the servicing stack CAB from KB5143899. Both have
+  fixed SHA-256 checks. Microsoft's KB lists Windows Update and WSUS
+  for enablement. The offline delivery method still needs OEM validation.
+* Offered post-updates directly after setup. Compatible Windows and .NET
+  packages share one DISM session. Respect installed prerequisites and
+  pending restarts. Receipts record what to verify on the next boot.
+* Added a once-per-local-day Catalog check on the writable USB. A notice
+  can be ignored for 12 seconds. Y allows the longer download. Later runs
+  show a reminder. Existing packages remain usable offline.
+* Recommended mode can rescan after successful installs, up to three
+  software batches. It skips repeated offers and respects restart
+  boundaries. Hardware drivers remain individually selected.
+* Added OOBE API and session checks, a recovery-screen stop, a wait for
+  the idle Sysprep dialog and a single desktop servicing restart guard.
+  Record the temporary SID. Remove only its unloaded profile and local
+  account from Audit. Require a replacement SID before rollback cleanup.
+* Added a limited RunOnce helper for the two ISO desktop transitions.
+  It checks the expected user, USB scripts and
+  checkpoint. The welcome screen still requires manual launch. Use
+  RUN_WORKFLOW.cmd manual to skip requesting the next desktop reminder.
+* Updated all three README files, stage diagnostics, status, VM checklist
+  and regression suites. Debugging\VALIDATION.txt records timings, error
+  cases, what ran live and what was simulated.
+
+COMPLETED EVIDENCE
+------------------
+* The original Blade 18 ran 26100.3476 Home through the ISO. Its main
+  workflow took 23m28s. Its update logs cover a further 18m16s up to the
+  last restart instructions. The final reboot was outside that evidence.
+* A Home VM starting at 26100.4349 reached 26300.10253 by packages.
+  The switch itself took 7s in DISM after preparation. On the repeat run
+  the normal country screen returned with .NET 10.0.10011.1 and no pending
+  restart. One earlier trial entered recovery OOBE. Its cause is unknown.
+* One Home ISO pass reached 26300.9457 with manual continuation. The
+  original account ended in -1000 and Windows created -1001.
+  Cleanup was declined then completed on retry.
+  Virtual firmware stalls required cold starts in some trials.
+* Five software offers installed with one approval on a 26H2 Home VM.
+  The next scan was clear. Elapsed time was 4m25s. The no-input refresh
+  notice took 12.123s and the same-day repeat took 0.037s in a console
+  with two simulated new releases and no actual USB refresh.
+* A prior full live regression run passed 364 checks. Later individual
+  suites passed as documented in Debugging\VALIDATION.txt. The final offline
+  check is recorded below.
+
+FINAL ACTIVE PASSES
+-------------------
+* 25H2 media matched its SHA-256. DISM applied index 9 with integrity
+  checking to 100% in a disposable VM. Get-CurrentEdition reported
+  10.0.26200.6584 Professional. The VM shut down from WinPE. This checked
+  the image only. It did not verify the updater on 25H2 Home.
+* The older 24H2 media download was cancelled before a new trial. The
+  March KB5053598 and its checkpoint were verified in scratch storage.
+  No extra test cycle was started.
+* 24H2 Home 26100.4349, second ISO run. The launcher registered the
+  desktop reminder. The final screen at 23:09:34 ET showed 45% staging
+  after 13m09s. The disposable guest was stopped on request. No Setup exit,
+  desktop reminder or Audit relaunch was observed in this run. The earlier
+  manual handoff remains the completed ISO test.
+* The bench reports no observable difference with Secure Boot at work.
+  The VM did not isolate its effect. No Secure Boot changes are recommended.
+
+FINAL POWERSHELL CHECKS AND CLEANUP
+-----------------------------------
+Windows PowerShell 5.1.26100.10248 parsed all 34 scripts with zero errors.
+All 408 offline checks passed. The eight suite counts were workflow 121,
+feature 60, updates 76, session 37, store 38, maintenance 23, Catalog 23
+and transfer 30. RUN_TESTS.cmd returned 0. RUN_WORKFLOW.cmd status and
+POST_UPDATES.cmd status each returned 0 without making system changes.
+No live download or servicing suite was repeated at shutdown.
+
+The three temporary VMs were powered off and unregistered. The temporary
+lab, snapshots, media and interrupted download were removed. Free space
+increased by 268.1 GiB during cleanup. The existing Test RAZER update VM
+was preserved. Seven transient optical references in the open VirtualBox
+process pointed only to removed VM IDs. The registered VM and saved
+VirtualBox settings had no scratch references. VirtualBox was left open.
+The 15 original log files and markers matched the backup. The original ISO
+and package list remain in place. No bench RunOnce or helper was present
+on the host.
+
+STILL TO COMPLETE BEFORE FLEET RELEASE
+---------------------------------------
+1. Run the full workflow on a reset Razer Home image at 26100.3476 and
+   on an actual 25H2 Home image. Those paths have simulated route coverage.
+   Verify OEM software, drivers, hardware and a normal boot without USB.
+   Measure complete wall time, including all restarts, on the same model.
+2. Verify the manual desktop and final OOBE launches, Audit reminder,
+   optional servicing restart and removal of the temporary helper and
+   RunOnce entry on the actual OEM image.
+3. Verify activation and a responsive country screen after the final
+   restart. Keep the replacement user and preserve rollback if OOBE
+   does not respond.
+4. Run the full live suite on the release copy before distribution. Check
+   future monthly prerequisites against Microsoft if servicing rules change.
+   The automatic refresh covers Windows and .NET, not the ISO or a future
+   feature release.
+
+FUTURE IDEAS   /   NO CHANGES MADE FOR THESE
+--------------------------------------------
+* Measure per-stage, reboot and operator wait time on the same Razer Home
+  model with the same USB. Prioritize the largest repeatable delay.
+* Compare the first and second monthly runs with a freshly updated USB.
+  Keep newer cross-version packages gated on documented prerequisites.
+* Record a small per-unit handoff summary showing final OS and .NET,
+  remaining reboot, last online check and outstanding driver review.
+
+REFERENCES
+----------
+Debugging\VM_CHECKLIST.txt and Debugging\VALIDATION.txt
+https://support.microsoft.com/en-us/servicing/os/windows-11/2026/09/kb5121794-feature-update-to-windows-11-version-26h2
+https://support.microsoft.com/en-us/servicing/os/windows-11/2026/12/kb5143899-windows-11-24h2-25h2-26h2-update
+https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/boot-windows-to-audit-mode-or-oobe?view=windows-11
+https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys
